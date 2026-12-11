@@ -148,11 +148,16 @@ void run(const fs::path& root, bool offline) {
     huge.size = INT64_MAX;
     auto diskCache = cache("disk-preflight");
     put(diskCache / (hash + ".part"), "he");
-    const auto deficit = diskBudget(huge.size, 2, fs::space(diskCache).available).deficit;
-    require(fails([&] {
-                fetch(huge, nh::Region::Global, diskCache, {}, {}, quick);
-            }).find(std::to_string(deficit) + " more bytes") != std::string::npos,
-            "real preflight reports remaining deficit");
+    const auto error = fails([&] { fetch(huge, nh::Region::Global, diskCache, {}, {}, quick); });
+    const std::string prefix = "Insufficient disk space: need ";
+    require(error.starts_with(prefix), "real preflight rejects the download before connecting");
+    const auto reported = std::stoull(error.substr(prefix.size()));
+    // Concurrent writers may change available space between two filesystem queries.
+    // The volume capacity bounds the actual measurement, while diskBudget above tests the exact math.
+    require(reported >= diskBudget(huge.size, 2, fs::space(diskCache).capacity).deficit &&
+                reported <= huge.size - 2 && error == diskDeficitMessage(reported) &&
+                read(diskCache / (hash + ".part")) == "he",
+            "real preflight reports a valid byte deficit and preserves the partial");
     auto offlineCache = cache("offline-cache");
     auto cached = offlineCache / (hash + ".blob");
     put(cached, body);
