@@ -30,6 +30,8 @@ template <class Condition> void awaitUi(Condition ready) {
     elapsed.start();
     do {
         QApplication::processEvents(QEventLoop::AllEvents, 20);
+        // The manual pump must dispatch deferred deletes normally handled by app.exec().
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         if (ready())
             return;
         QThread::msleep(10);

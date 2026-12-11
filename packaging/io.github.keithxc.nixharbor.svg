@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>NixHarbor</title>
+  <desc>A cream sail resting in a deep sage harbour, with warm ochre sunlight.</desc>
+  <!-- Original vector artwork. No project-wide license grant is implied. -->
+  <defs>
+    <linearGradient id="paper" x2="0.8" y2="1">
+      <stop stop-color="#f5efdf"/>
+      <stop offset="1" stop-color="#e8e4d2"/>
+    </linearGradient>
+    <linearGradient id="sage" x2="0.4" y2="1">
+      <stop stop-color="#608574"/>
+      <stop offset="1" stop-color="#315a4e"/>
+    </linearGradient>
+  </defs>
+  <!-- Slightly uneven, brush-shaped edges keep the small mark human. -->
+  <path fill="url(#paper)" d="M63 16C33 17 17 33 16 64L17 191C17 223 35 239 66 240L191 239C223 238 239 220 240 190L239 64C238 32 221 16 190 16Z"/>
+  <path fill="url(#sage)" d="M63 31C41 33 31 44 31 66L32 188C33 211 44 223 67 224L188 223C211 222 224 210 224 187L223 67C222 43 209 31 187 31Z"/>
+  <path fill="#91a18a" opacity=".23" d="M44 74C58 46 90 39 119 43C80 56 68 75 62 106C58 122 50 127 43 126Z"/>
+  <path fill="#d3a36b" d="M183 58C193 58 200 65 199 75C199 85 191 92 182 91C173 91 166 84 167 74C168 64 173 58 183 58Z"/>
+  <path fill="#fbf4e4" d="M126 58C112 80 93 112 73 139C91 143 107 143 126 141Z"/>
+  <path fill="#dcdcc5" d="M137 78L137 141C152 142 167 141 180 138C167 120 152 96 137 78Z"/>
+  <path fill="#fbf4e4" d="M66 153C98 156 158 157 190 152C183 166 172 178 157 183L99 182C84 177 72 167 66 153Z"/>
+  <path fill="#c99a63" d="M82 159C109 162 154 163 177 158L169 165C141 170 109 168 88 165Z"/>
+  <path fill="none" stroke="#a8b59b" stroke-width="7" stroke-linecap="round" d="M63 193C83 187 99 201 120 195C140 189 160 202 190 191"/>
+</svg>

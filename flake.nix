@@ -23,6 +23,11 @@
               fileset = pkgs.lib.fileset.unions [
                 ./CMakeLists.txt ./VERSION ./src ./tests ./tools
                 ./packaging/nixharbor.desktop
+                ./packaging/io.github.keithxc.nixharbor.svg
+                ./packaging/io.github.keithxc.nixharbor.metainfo.xml
+                ./packaging/validate-desktop.py
+                ./docs/screenshots/store-en.png
+                ./docs/screenshots/store-zh_CN.png
                 (pkgs.lib.fileset.fileFilter
                   (file: builtins.elem file.name [
                     "sample-catalog.json" "sample-catalog.sig" "sample-catalog.json.sig"
@@ -33,7 +38,11 @@
                  else pkgs.lib.fileset.maybeMissing ./recipes)
               ];
             };
-            nativeBuildInputs = [ pkgs.cmake pkgs.ninja pkgs.pkg-config pkgs.qt6.wrapQtAppsHook ];
+            nativeBuildInputs = [ pkgs.cmake pkgs.ninja pkgs.pkg-config pkgs.qt6.wrapQtAppsHook
+              pkgs.python3
+            ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+              pkgs.desktop-file-utils pkgs.appstream
+            ];
             buildInputs = [ pkgs.qt6.qtbase pkgs.openssl pkgs.curl pkgs.nlohmann_json ];
             nativeCheckInputs = [ pkgs.fontconfig pkgs.dejavu_fonts pkgs.noto-fonts-cjk-sans ];
             cmakeFlags = [ "-DBUILD_TESTING=ON" ];
@@ -53,8 +62,18 @@
             '';
             checkPhase = ''
               runHook preCheck
+              python3 "$src/packaging/validate-desktop.py" --source-root "$src"
+              ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                desktop-file-validate "$src/packaging/nixharbor.desktop"
+                appstreamcli validate --no-net "$src/packaging/io.github.keithxc.nixharbor.metainfo.xml"
+              ''}
               ctest --output-on-failure --parallel "''${NIX_BUILD_CORES:-1}"
               runHook postCheck
+            '';
+            postInstall = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+              python3 "$src/packaging/validate-desktop.py" --source-root "$src" --installed-prefix "$out"
+              desktop-file-validate "$out/share/applications/nixharbor.desktop"
+              appstreamcli validate-tree --no-net "$out"
             '';
             meta = {
               description = "Native desktop application store for Nix";

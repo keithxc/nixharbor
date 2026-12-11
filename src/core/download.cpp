@@ -26,6 +26,18 @@ void cancelled(std::stop_token stop) {
     if (stop.stop_requested())
         throw std::runtime_error("Download cancelled");
 }
+void retryBackoff(unsigned attempt, std::stop_token stop) {
+    // 100, 200, 400, 800, then 1000 ms. Never sleep after the last attempt;
+    // polling keeps cancellation responsive during a retry wait.
+    const auto delay = std::chrono::milliseconds(attempt >= 5 ? 1000 : 100u << (attempt - 1));
+    const auto end = std::chrono::steady_clock::now() + delay;
+    while (std::chrono::steady_clock::now() < end) {
+        cancelled(stop);
+        std::this_thread::sleep_until(std::min(end, std::chrono::steady_clock::now() +
+                                                      std::chrono::milliseconds(10)));
+    }
+    cancelled(stop);
+}
 using file_detail::plainFile;
 class Lock {
     int fd{-1};
@@ -302,6 +314,9 @@ fs::path fetch(const Artifact& a, Region region, const fs::path& cache, std::sto
                     break;
                 }
             }
+            if (attempt < limits.attempts && !completeRetryPending &&
+                (r.code != CURLE_OK || r.status == 429 || r.status >= 500))
+                retryBackoff(attempt, stop);
         }
     }
     throw std::runtime_error("All download mirrors failed: " + last);

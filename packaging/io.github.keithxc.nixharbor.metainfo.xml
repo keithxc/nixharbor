@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0
+     The newly authored text in this metainfo file is dedicated to the public
+     domain under CC0 1.0. This grant covers only this metadata file, not the
+     application, icon, screenshots or depicted third-party names/artwork. -->
+<component type="desktop-application">
+  <id>io.github.keithxc.nixharbor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <!-- No project LICENSE grants redistribution or other open-source rights. -->
+  <project_license>LicenseRef-proprietary</project_license>
+  <name>NixHarbor</name>
+  <name xml:lang="zh_CN">栖港</name>
+  <summary>Find and manage desktop applications on NixOS</summary>
+  <summary xml:lang="zh_CN">在 NixOS 上查找和管理桌面应用</summary>
+  <description>
+    <p>NixHarbor is a native Qt application store prototype for NixOS. Browse by
+    category, search in English or Simplified Chinese, and manage applications
+    for the current user.</p>
+    <p xml:lang="zh_CN">栖港是面向 NixOS 的原生 Qt 应用商店原型，支持按类别浏览、中英文搜索和当前用户的应用管理。</p>
+    <p>Choose the interface language, light or dark appearance, and download
+    region independently. The built-in catalog is signed, and catalog payloads
+    are checked against their recorded size and SHA-256 digest. Installing
+    applications on Linux requires Nix with flakes and the new command interface.</p>
+    <p xml:lang="zh_CN">界面语言、浅色或深色外观以及下载区域可独立选择。内置目录附带签名，目录载荷按记录的字节数和 SHA-256 校验。在 Linux 上安装应用需要启用 flakes 和新命令行接口的 Nix。</p>
+  </description>
+  <developer id="io.github.keithxc">
+    <name>Keith</name>
+  </developer>
+  <url type="homepage">https://github.com/keithxc/nixharbor</url>
+  <url type="bugtracker">https://github.com/keithxc/nixharbor/issues</url>
+  <url type="vcs-browser">https://github.com/keithxc/nixharbor</url>
+  <launchable type="desktop-id">nixharbor.desktop</launchable>
+  <icon type="stock">io.github.keithxc.nixharbor</icon>
+  <provides>
+    <binary>nixharbor</binary>
+  </provides>
+  <categories>
+    <category>System</category>
+    <category>PackageManager</category>
+  </categories>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Browse the application catalog in the light theme</caption>
+      <caption xml:lang="zh_CN">在浅色主题中浏览应用目录</caption>
+      <image type="source" width="1100" height="860">https://raw.githubusercontent.com/keithxc/nixharbor/sprint/dec12-nixharbor/docs/screenshots/store-en.png</image>
+      <image type="source" xml:lang="zh_CN" width="1100" height="860">https://raw.githubusercontent.com/keithxc/nixharbor/sprint/dec12-nixharbor/docs/screenshots/store-zh_CN.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.1.0" date="2026-12-11" type="development">
+      <description>
+        <p>Prototype with a signed application catalog, bilingual search,
+        per-user application management, and persistent light and dark themes.</p>
+        <p xml:lang="zh_CN">原型提供签名应用目录、中英文搜索、当前用户的应用管理，以及可保存的浅色和深色主题设置。</p>
+      </description>
+    </release>
+  </releases>
+</component>

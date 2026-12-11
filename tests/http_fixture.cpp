@@ -1,10 +1,12 @@
 #include "http_fixture.h"
+#include <algorithm>
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdexcept>
+#include <string_view>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -40,6 +42,13 @@ std::string HttpFixture::url(const std::string& path) const {
 }
 std::vector<std::string> HttpFixture::requests() const {
     std::lock_guard lock(mutex_);
+    std::vector<std::string> result;
+    for (const auto& request : requests_)
+        result.push_back(request.text);
+    return result;
+}
+std::vector<HttpFixture::Request> HttpFixture::requestLog() const {
+    std::lock_guard lock(mutex_);
     return requests_;
 }
 void HttpFixture::serve() {
@@ -63,6 +72,7 @@ void HttpFixture::serve() {
 #endif
         timeval timeout{1, 0};
         ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
         std::string request;
         char buffer[4096];
         while (request.find("\r\n\r\n") == request.npos && request.size() < 16384) {
@@ -74,12 +84,39 @@ void HttpFixture::serve() {
         try {
             {
                 std::lock_guard lock(mutex_);
-                requests_.push_back(request);
+                requests_.push_back({request, std::chrono::steady_clock::now()});
             }
             const auto reply = handler_(request);
-            const auto end = std::chrono::steady_clock::now() + reply.delay;
-            while (!stopping_ && std::chrono::steady_clock::now() < end)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            // A cancelled/timed-out client must not block the next queued request.
+            auto wait = [&](std::chrono::milliseconds delay) {
+                const auto end = std::chrono::steady_clock::now() + delay;
+                while (!stopping_ && std::chrono::steady_clock::now() < end) {
+                    pollfd peer{client, POLLIN, 0};
+                    if (::poll(&peer, 1, 5) > 0) {
+                        char byte;
+                        const auto n = ::recv(client, &byte, 1, MSG_PEEK | MSG_DONTWAIT);
+                        if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
+                            return false;
+                    }
+                }
+                return !stopping_;
+            };
+            auto send = [&](std::string_view bytes) {
+                std::size_t sent = 0;
+                while (!stopping_ && sent < bytes.size()) {
+#ifdef MSG_NOSIGNAL
+                    const auto n = ::send(client, bytes.data() + sent, bytes.size() - sent, MSG_NOSIGNAL);
+#else
+                    const auto n = ::send(client, bytes.data() + sent, bytes.size() - sent, 0);
+#endif
+                    if (n < 0 && errno == EINTR)
+                        continue;
+                    if (n <= 0)
+                        return false;
+                    sent += static_cast<std::size_t>(n);
+                }
+                return !stopping_;
+            };
             std::string response =
                 "HTTP/1.1 " + std::to_string(reply.status) +
                 " Fixture\r\nConnection: close\r\nContent-Length: " +
@@ -88,18 +125,11 @@ void HttpFixture::serve() {
                 "\r\n";
             for (const auto& h : reply.headers)
                 response += h + "\r\n";
-            response += "\r\n" + reply.body;
-            std::size_t sent = 0;
-            while (!stopping_ && sent < response.size()) {
-#ifdef MSG_NOSIGNAL
-                const auto n = ::send(client, response.data() + sent, response.size() - sent, MSG_NOSIGNAL);
-#else
-                const auto n = ::send(client, response.data() + sent, response.size() - sent, 0);
-#endif
-                if (n <= 0)
-                    break;
-                sent += static_cast<std::size_t>(n);
-            }
+            response += "\r\n";
+            const auto split = std::min(reply.pauseAfter, reply.body.size());
+            if (wait(reply.delay) && send(response) && send(std::string_view(reply.body).substr(0, split)) &&
+                wait(reply.bodyPause))
+                send(std::string_view(reply.body).substr(split));
         } catch (...) { /* Close the connection so the client sees failure. */
         }
         ::shutdown(client, SHUT_RDWR);

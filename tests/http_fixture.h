@@ -19,9 +19,16 @@ struct HttpReply {
     std::chrono::milliseconds delay{};
     // Negative means normal framing. Otherwise advertise this length.
     long long advertised{-1};
+    // Send headers and a real body prefix before stalling the transfer.
+    std::size_t pauseAfter{std::string::npos};
+    std::chrono::milliseconds bodyPause{};
 };
 class HttpFixture {
   public:
+    struct Request {
+        std::string text;
+        std::chrono::steady_clock::time_point received;
+    };
     using Handler = std::function<HttpReply(const std::string&)>;
     explicit HttpFixture(Handler);
     ~HttpFixture();
@@ -29,6 +36,7 @@ class HttpFixture {
     HttpFixture& operator=(const HttpFixture&) = delete;
     std::string url(const std::string& path = "/") const;
     std::vector<std::string> requests() const;
+    std::vector<Request> requestLog() const;
 
   private:
     void serve();
@@ -38,6 +46,6 @@ class HttpFixture {
     std::atomic<bool> stopping_{false};
     std::thread thread_;
     mutable std::mutex mutex_;
-    std::vector<std::string> requests_;
+    std::vector<Request> requests_;
 };
 } // namespace nh::test

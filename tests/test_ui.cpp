@@ -1,6 +1,7 @@
 #include "ui/store_window.h"
 #include "ui/adaptive_ui.h"
 #include <QApplication>
+#include <QAbstractButton>
 #include <QComboBox>
 #include <QDialog>
 #include <QMessageBox>
@@ -17,6 +18,11 @@
 #include <QThread>
 #include <QTimer>
 #include <QTextEdit>
+#include <QTextDocument>
+#include <QTextBlock>
+#include <QTextFragment>
+#include <QUrl>
+#include <QUrlQuery>
 #include <QVBoxLayout>
 #include "ui_appearance_audit.h"
 #include <filesystem>
@@ -56,6 +62,29 @@ void click(QWidget& w, const char* name) {
     require(b->isEnabled(), std::string("Disabled: ") + name);
     b->click();
     settle();
+}
+void publisherAgreement(QMessageBox& box, const QUrl& expected) {
+    int links = 0;
+    for (auto* label : box.findChildren<QLabel*>()) {
+        QTextDocument document;
+        document.setHtml(label->text());
+        for (auto block = document.begin(); block.isValid(); block = block.next())
+            for (auto it = block.begin(); !it.atEnd(); ++it) {
+                const auto format = it.fragment().charFormat();
+                if (!format.isAnchor() || format.anchorHref().isEmpty())
+                    continue;
+                ++links;
+                const QUrl actual(format.anchorHref(), QUrl::StrictMode);
+                require(actual.isValid() && actual == expected &&
+                            QUrlQuery(actual).queryItems(QUrl::FullyDecoded) ==
+                                QUrlQuery(expected).queryItems(QUrl::FullyDecoded),
+                        "Publisher agreement URL or decoded query differs");
+                require(label->textInteractionFlags().testFlag(Qt::LinksAccessibleByKeyboard) &&
+                            label->textInteractionFlags().testFlag(Qt::LinksAccessibleByMouse),
+                        "Publisher agreement is not interactive");
+            }
+    }
+    require(links == 1, "Expected one publisher agreement link");
 }
 struct Model {
     std::mutex mutex;
@@ -167,6 +196,21 @@ std::shared_ptr<Model> model() {
                 {"inkscape", {TaskState::Cancelled, 0, 0, {}}}};
     return m;
 }
+std::string geometryDescription(const QWidget& w) {
+    QString text;
+    if (auto* button = qobject_cast<const QAbstractButton*>(&w))
+        text = button->text();
+    else if (auto* label = qobject_cast<const QLabel*>(&w))
+        text = label->text();
+    const auto r = w.geometry();
+    return QString("%1 name=\"%2\" text=\"%3\" geometry=(%4,%5 %6x%7)")
+        .arg(w.metaObject()->className(), w.objectName(), text)
+        .arg(r.x())
+        .arg(r.y())
+        .arg(r.width())
+        .arg(r.height())
+        .toStdString();
+}
 void geometry(QWidget& w, bool widths = true) {
     auditAppearance(w);
     settle(60); // Let queued task updates and Qt layout requests reach a stable frame.
@@ -198,9 +242,11 @@ void geometry(QWidget& w, bool widths = true) {
             continue;
         auto kids = parent->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
         for (auto* child : kids)
-            if (child->isVisibleTo(&w) && !child->isWindow() && parent->layout()->indexOf(child) >= 0)
-                require(parent->rect().contains(child->geometry()),
-                        "Control outside layout: " + child->objectName().toStdString());
+            if (child->isVisibleTo(&w) && !child->isWindow() && parent->layout()->indexOf(child) >= 0 &&
+                !parent->rect().contains(child->geometry()))
+                throw std::runtime_error("Control outside layout: " + geometryDescription(*child) +
+                                         " parent=" + geometryDescription(*parent) +
+                                         " window=" + geometryDescription(w));
         for (int i = 0; i < kids.size(); ++i)
             for (int j = i + 1; j < kids.size(); ++j)
                 if (kids[i]->isVisibleTo(&w) && kids[j]->isVisibleTo(&w))
@@ -371,26 +417,33 @@ int main(int argc, char** argv) {
                         localized = true;
                 require(localized, "Disk deficit was not localized");
                 geometry(w);
-                click(w, "install_qq");
-                auto* consent = w.findChild<QMessageBox*>();
-                require(consent, "Publisher consent missing");
-                const auto labels = consent->findChildren<QLabel*>();
-                require(std::any_of(
-                            labels.begin(), labels.end(),
-                            [](const QLabel* label) {
-                                return label->text().contains("https://zc.qq.com/chs/agreement1_chs.html") &&
-                                       label->textInteractionFlags().testFlag(Qt::LinksAccessibleByKeyboard);
-                            }),
-                        "Publisher agreement is not available");
-                geometry(*consent);
-                shot(*consent, evidence + "/" + suffix + "-consent.png");
-                for (auto* b : consent->buttons())
-                    if (consent->buttonRole(b) == QMessageBox::RejectRole) {
-                        b->click();
-                        break;
-                    }
-                settle();
-                {
+                click(w, "cancel_wechat");
+                until([&] { return w.findChild<QPushButton*>("install_wechat"); },
+                      "WeChat install action missing after cancellation");
+                for (const auto& [id, url] : {
+                         std::pair{"qq", "https://zc.qq.com/chs/agreement1_chs.html"},
+                         std::pair{"wechat", "https://weixin.qq.com/cgi-bin/readtemplate?lang=zh_CN&t=weixin_agreement&s=default"}}) {
+                    click(w, qPrintable(QString("install_") + id));
+                    auto* consent = w.findChild<QMessageBox*>();
+                    require(consent, "Publisher consent missing");
+                    publisherAgreement(*consent, QUrl(url, QUrl::StrictMode));
+                    const auto& app = m->catalog.apps[id == std::string("qq") ? 2 : 1];
+                    QTextDocument text;
+                    text.setHtml(consent->text());
+                    require(text.toPlainText().contains(QString::fromStdString(app.license)) &&
+                                text.toPlainText().contains(QString::fromStdString(app.redistribution)),
+                            "Publisher licensing/redistribution metadata missing");
+                    geometry(*consent);
+                    shot(*consent, evidence + "/" + suffix + "-" + id + "-consent.png");
+                    bool rejected = false;
+                    for (auto* b : consent->buttons())
+                        if (consent->buttonRole(b) == QMessageBox::RejectRole) {
+                            b->click();
+                            rejected = true;
+                            break;
+                        }
+                    require(rejected, "Publisher consent has no cancel action");
+                    settle();
                     std::lock_guard l(m->mutex);
                     require(m->installs == 0, "Installed without accepting publisher terms");
                 }

@@ -297,6 +297,7 @@ void StoreWindow::build() {
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto* content = new QWidget;
     body_ = new QVBoxLayout(content);
+    body_->setSizeConstraint(QLayout::SetMinAndMaxSize);
     body_->setContentsMargins(0, 0, 10, 0);
     body_->setSpacing(18);
     scroll->setWidget(content);
