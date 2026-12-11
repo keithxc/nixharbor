@@ -1,0 +1,271 @@
+#include "download_internal.h"
+
+#include <nlohmann/json.hpp>
+#include <openssl/evp.h>
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <chrono>
+#include <fcntl.h>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <sys/file.h>
+#include <thread>
+#include <unistd.h>
+
+namespace nh::download_detail {
+namespace fs = std::filesystem;
+namespace {
+void cancelled(std::stop_token stop) {
+    if (stop.stop_requested())
+        throw std::runtime_error("Download cancelled");
+}
+void plainFile(const fs::path& path) {
+    auto status = fs::symlink_status(path);
+    if (fs::exists(status) && !fs::is_regular_file(status))
+        throw std::runtime_error("Unsafe cache file: " + path.string());
+}
+class Lock {
+    int fd{-1};
+
+  public:
+    Lock(const fs::path& path, std::stop_token stop) {
+        fd = ::open(path.c_str(), O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
+        if (fd < 0)
+            throw std::runtime_error("Cannot lock download cache");
+        while (::flock(fd, LOCK_EX | LOCK_NB)) {
+            if (errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) {
+                ::close(fd);
+                fd = -1;
+                throw std::runtime_error("Cannot lock download cache");
+            }
+            if (stop.stop_requested()) {
+                ::close(fd);
+                fd = -1;
+                cancelled(stop);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+    ~Lock() {
+        if (fd >= 0) {
+            ::flock(fd, LOCK_UN);
+            ::close(fd);
+        }
+    }
+};
+std::set<std::string> readBans(const fs::path& path) {
+    plainFile(path);
+    if (!fs::exists(path))
+        return {};
+    try {
+        std::ifstream in(path);
+        auto j = nlohmann::json::parse(in);
+        return j.at("urls").get<std::set<std::string>>();
+    } catch (const std::exception&) {
+        throw std::runtime_error("Cannot read mirror ban state: " + path.string());
+    }
+}
+void saveBans(const fs::path& path, const std::set<std::string>& bans) {
+    auto tmp = path;
+    tmp += ".tmp";
+    plainFile(tmp);
+    {
+        std::ofstream out(tmp, std::ios::trunc);
+        out << nlohmann::json{{"urls", bans}}.dump(2) << '\n';
+        out.close();
+        if (!out)
+            throw std::runtime_error("Cannot persist mirror ban state");
+    }
+    fs::rename(tmp, path);
+}
+void checkSpace(const fs::path& cache, std::uint64_t size, std::uint64_t partial) {
+    auto budget = diskBudget(size, partial, fs::space(cache).available);
+    if (budget.deficit)
+        throw std::runtime_error(diskDeficitMessage(budget.deficit));
+}
+bool verified(const fs::path& path, const Artifact& a, std::stop_token stop) {
+    return fs::exists(path) && fs::file_size(path) == a.size && digestFile(path, stop) == a.sha256;
+}
+} // namespace
+DiskBudget diskBudget(std::uint64_t size, std::uint64_t partial, std::uint64_t available) {
+    const auto remaining = size - std::min(size, partial);
+    return {remaining, remaining > available ? remaining - available : 0};
+}
+std::string diskDeficitMessage(std::uint64_t bytes) {
+    static constexpr std::array<const char*, 7> units{"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
+    long double value = bytes;
+    std::size_t unit = 0;
+    while (value >= 1024 && unit + 1 < units.size()) {
+        value /= 1024;
+        ++unit;
+    }
+    std::ostringstream message;
+    message << "Insufficient disk space: need " << bytes << " more bytes (" << std::fixed
+            << std::setprecision(2) << value << ' ' << units[unit] << ")";
+    return message.str();
+}
+std::string digestFile(const fs::path& path, std::stop_token stop) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("Cannot read cached download");
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    if (!ctx || EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr) != 1)
+        throw std::runtime_error("SHA-256 initialization failed");
+    std::array<char, 65536> buffer{};
+    while (in) {
+        cancelled(stop);
+        in.read(buffer.data(), buffer.size());
+        if (EVP_DigestUpdate(ctx.get(), buffer.data(), static_cast<std::size_t>(in.gcount())) != 1)
+            throw std::runtime_error("SHA-256 update failed");
+    }
+    if (!in.eof())
+        throw std::runtime_error("Cannot read cached download");
+    std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
+    unsigned length = 0;
+    if (EVP_DigestFinal_ex(ctx.get(), digest.data(), &length) != 1)
+        throw std::runtime_error("SHA-256 finalization failed");
+    std::ostringstream hex;
+    for (unsigned i = 0; i < length; ++i)
+        hex << std::hex << std::setw(2) << std::setfill('0') << unsigned(digest[i]);
+    return hex.str();
+}
+fs::path fetch(const Artifact& a, Region region, const fs::path& cache, std::stop_token stop,
+               Progress progress, const Limits& limits) {
+    cancelled(stop);
+    if (a.sha256.size() != 64 || a.sha256.find_first_not_of("0123456789abcdef") != std::string::npos ||
+        a.size > static_cast<std::uint64_t>(std::numeric_limits<curl_off_t>::max()))
+        throw std::runtime_error("Invalid signed download size or SHA-256");
+    if (limits.attempts == 0 || limits.connectMs <= 0 || limits.transferMs <= 0 || limits.probeMs <= 0)
+        throw std::runtime_error("Invalid download limits");
+    fs::create_directories(cache);
+    Lock lock(cache / (a.sha256 + ".lock"), stop);
+    auto final = cache / (a.sha256 + ".blob");
+    auto partial = cache / (a.sha256 + ".part");
+    auto banPath = cache / (a.sha256 + ".banned.json");
+    plainFile(final);
+    plainFile(partial);
+    if (verified(final, a, stop)) {
+        if (progress)
+            progress(a.size, a.size);
+        return final;
+    }
+    if (fs::exists(final))
+        fs::remove(final);
+    if (verified(partial, a, stop)) {
+        fs::rename(partial, final);
+        return final;
+    }
+    if (fs::exists(partial) && fs::file_size(partial) >= a.size)
+        fs::remove(partial);
+    auto bans = readBans(banPath);
+    auto urls = mirrors(a, region);
+    std::erase_if(urls, [&](const auto& u) { return bans.contains(u); });
+    checkSpace(cache, a.size, fs::exists(partial) ? fs::file_size(partial) : 0);
+    if (region == Region::Auto) {
+        Artifact allowed = a;
+        allowed.cn.clear();
+        allowed.global = urls;
+        urls.clear();
+        for (const auto& p : probe(allowed, region, stop, limits))
+            urls.push_back(p.url);
+    }
+    std::string last = "No eligible mirrors";
+    for (const auto& url : urls) {
+        bool completeRetryPending = false;
+        bool completeRetryUsed = false;
+        auto retryCompleteCopy = [&] {
+            fs::remove(partial);
+            last = "Resumed content SHA-256 mismatch";
+            // The prefix may belong to another mirror. Give this URL one independent
+            // full-copy attempt, including after the final normal retry, never a loop.
+            if (!completeRetryUsed) {
+                completeRetryUsed = true;
+                completeRetryPending = true;
+                last += "; retrying a complete copy";
+            }
+        };
+        for (unsigned attempt = 0; attempt < limits.attempts || completeRetryPending;) {
+            if (completeRetryPending)
+                completeRetryPending = false;
+            else
+                ++attempt;
+            cancelled(stop);
+            const auto offset = fs::exists(partial) ? fs::file_size(partial) : 0;
+            checkSpace(cache, a.size, offset);
+            Response r;
+            try {
+                r = transfer(url, partial, offset, a.size, false, stop, progress, limits);
+            } catch (const std::runtime_error& e) {
+                cancelled(stop);
+                last = e.what();
+                break;
+            }
+            cancelled(stop);
+            last = "HTTP " + std::to_string(r.status) + ": " + r.error;
+            if (r.invalidRange) {
+                // No unvalidated range data was appended. Retry this mirror from byte zero.
+                fs::remove(partial);
+                last = "Invalid or unsupported Range response";
+                continue;
+            }
+            if (r.oversized) {
+                bans.insert(url);
+                saveBans(banPath, bans);
+                fs::remove(partial);
+                last = "Download exceeds signed exact size";
+                break;
+            }
+            if (r.code == CURLE_OK && (r.status == 200 || r.status == 206)) {
+                if (fs::file_size(partial) != a.size) {
+                    bans.insert(url);
+                    saveBans(banPath, bans);
+                    fs::remove(partial);
+                    last = "Download length differs from signed exact size";
+                    break;
+                }
+                if (!verified(partial, a, stop)) {
+                    if (offset) {
+                        retryCompleteCopy();
+                        continue;
+                    }
+                    bans.insert(url);
+                    saveBans(banPath, bans);
+                    fs::remove(partial);
+                    last = "Download SHA-256 mismatch; mirror banned for this digest";
+                    break;
+                }
+                fs::rename(partial, final);
+                return final;
+            }
+            // Even when framing fails after all bytes arrived, validate the entire object.
+            if (fs::exists(partial) && fs::file_size(partial) == a.size) {
+                if (verified(partial, a, stop)) {
+                    fs::rename(partial, final);
+                    return final;
+                }
+                if (offset)
+                    retryCompleteCopy();
+                else {
+                    fs::remove(partial);
+                    bans.insert(url);
+                    saveBans(banPath, bans);
+                    last = "Download SHA-256 mismatch; mirror banned for this digest";
+                    break;
+                }
+            }
+        }
+    }
+    throw std::runtime_error("All download mirrors failed: " + last);
+}
+} // namespace nh::download_detail
+namespace nh {
+std::filesystem::path download(const Artifact& a, Region r, const std::filesystem::path& cache,
+                               std::stop_token stop, Progress progress) {
+    return download_detail::fetch(a, r, cache, stop, std::move(progress), {});
+}
+} // namespace nh
