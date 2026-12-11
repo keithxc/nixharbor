@@ -1,4 +1,6 @@
 #include "store_internal.h"
+#include "filesystem_internal.h"
+#include <set>
 #include <atomic>
 #include <cerrno>
 #include <cstdlib>
@@ -15,29 +17,18 @@ std::string nonce() {
            std::to_string(serial++);
 }
 void safeDir(const fs::path& path) {
-    if (!path.is_absolute() || path.lexically_normal() != path || path == path.root_path())
-        throw std::runtime_error("Unsafe state directory");
-    fs::path part;
-    for (const auto& component : path) {
-        part /= component;
-        auto s = fs::symlink_status(part);
-        if (fs::is_symlink(s))
-            throw std::runtime_error("Symlink directory refused: " + part.string());
-        if (fs::exists(s) && !fs::is_directory(s))
-            throw std::runtime_error("Not a directory: " + part.string());
-        if (!fs::exists(s) && ::mkdir(part.c_str(), 0700) != 0 && errno != EEXIST)
-            throw std::system_error(errno, std::generic_category(), "Creating " + part.string());
-    }
+    file_detail::directories(path);
 }
 fs::path resolveDir(const fs::path& path) {
-    if (!path.is_absolute() || path.lexically_normal() != path || path == path.root_path())
+    if (!path.is_absolute() || path.lexically_normal() != path || path == path.root_path() ||
+        path.string().find('\0') != std::string::npos)
         throw std::runtime_error("Unsafe state directory");
     // HOME/XDG directories and macOS /var may legitimately be symlinked.
     // Resolve the configured boundary once; all managed children stay strict.
     return fs::weakly_canonical(path);
 }
 void syncDir(const fs::path& dir) {
-    int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = file_detail::openDirectory(dir);
     if (fd < 0)
         throw std::runtime_error("Directory open failed");
     int rc = fsync(fd);
@@ -47,8 +38,13 @@ void syncDir(const fs::path& dir) {
 }
 void atomicWrite(const fs::path& path, const std::string& bytes, const std::function<void()>& afterRename) {
     safeDir(path.parent_path());
-    auto temp = path.string() + ".tmp-" + nonce();
-    int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    file_detail::plainFile(path);
+    const auto temp = path.filename().string() + ".tmp-" + nonce();
+    struct Directory {
+        int fd;
+        ~Directory() { ::close(fd); }
+    } parent{file_detail::openDirectory(path.parent_path())};
+    int fd = ::openat(parent.fd, temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0)
         throw std::runtime_error("Cannot create atomic state file");
     try {
@@ -65,29 +61,33 @@ void atomicWrite(const fs::path& path, const std::string& bytes, const std::func
             throw std::runtime_error("State fsync failed");
         close(fd);
         fd = -1;
-        fs::rename(temp, path);
+        if (::renameat(parent.fd, temp.c_str(), parent.fd, path.filename().c_str()))
+            throw std::runtime_error("Atomic rename failed");
         if (afterRename)
             afterRename();
-        syncDir(path.parent_path());
+        if (::fsync(parent.fd))
+            throw std::runtime_error("Atomic parent fsync failed");
     } catch (...) {
         if (fd >= 0)
             close(fd);
-        fs::remove(temp);
+        ::unlinkat(parent.fd, temp.c_str(), 0);
         throw;
     }
 }
 std::string read(const fs::path& path) {
-    if (fs::is_symlink(fs::symlink_status(path)))
-        throw std::runtime_error("Symlink state file refused");
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        throw std::runtime_error("Cannot read state file");
-    return {std::istreambuf_iterator<char>(in), {}};
+    return file_detail::read(path, 1024 * 1024);
 }
 Lock::Lock(const fs::path& path, std::stop_token stop) {
-    fd = ::open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+    fd = file_detail::openFile(path, O_CREAT | O_RDWR);
     if (fd < 0)
-        throw std::runtime_error("Cannot open store lock");
+        throw std::runtime_error("Cannot open store lock: " + path.string() + ": " + std::to_string(errno));
+    try {
+        file_detail::validateFd(fd);
+    } catch (...) {
+        close(fd);
+        fd = -1;
+        throw;
+    }
     while (flock(fd, LOCK_EX | LOCK_NB)) {
         if ((errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) || stop.stop_requested()) {
             close(fd);
@@ -103,19 +103,57 @@ Lock::~Lock() {
         close(fd);
     }
 }
+static Json parseState(const std::string& bytes) {
+    std::vector<std::set<std::string>> keys;
+    return Json::parse(bytes, [&](int depth, Json::parse_event_t event, Json& value) {
+        if (depth > 16)
+            throw std::runtime_error("State nesting limit exceeded");
+        if (event == Json::parse_event_t::object_start)
+            keys.emplace_back();
+        if (event == Json::parse_event_t::key &&
+            (keys.empty() || !keys.back().insert(value.get<std::string>()).second))
+            throw std::runtime_error("Duplicate state field");
+        if (event == Json::parse_event_t::object_end)
+            keys.pop_back();
+        return true;
+    });
+}
+static bool token(const Json& value, bool empty = false) {
+    if (!value.is_string())
+        return false;
+    const auto s = value.get<std::string>();
+    return (empty || !s.empty()) && s.size() <= 128 &&
+           s.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.+_-") ==
+               std::string::npos;
+}
+static bool rootPath(const fs::path& state, const std::string& id, const Json& value) {
+    if (!value.is_string())
+        return false;
+    const auto text = value.get<std::string>();
+    const auto path = fs::path(text);
+    return text.find('\0') == std::string::npos && path.parent_path() == state / "roots" &&
+           path.lexically_normal() == path && path.filename().string().starts_with(id + "-") &&
+           path.filename().string().size() > id.size() + 1 && token(Json(path.filename().string()));
+}
 Json manifest(const fs::path& state) {
+    file_detail::plainFile(state / "installed.json");
     if (!fs::exists(state / "installed.json"))
         return Json{{"schema", 1}, {"transaction", ""}, {"apps", Json::object()}};
-    auto value = Json::parse(read(state / "installed.json"));
-    if (value.at("schema") != 1 || !value.at("apps").is_object())
+    auto value = parseState(read(state / "installed.json"));
+    if (!value.is_object() || value.size() != 3 || value.at("schema") != 1 ||
+        !token(value.at("transaction"), true) || !value.at("apps").is_object() ||
+        value.at("apps").size() > 6)
         throw std::runtime_error("Invalid installed manifest");
     for (auto& [id, entry] : value.at("apps").items()) {
         spec(id);
-        const std::string root = entry.at("root").get<std::string>();
-        auto path = fs::path(root);
-        if (path.parent_path() != state / "roots" || path.filename().string().find(id + "-") != 0 ||
-            path.lexically_normal() != path || !entry.at("version").is_string())
+        if (!entry.is_object() || entry.size() != 3 || !rootPath(state, id, entry.at("root")) ||
+            !token(entry.at("version")) || !entry.at("recipe").is_string())
             throw std::runtime_error("Invalid installed root");
+        const auto recipe = entry.at("recipe").get<std::string>();
+        if (recipe != "nixpkgs-attr" &&
+            !((id == "wechat" || id == "qq") &&
+              (recipe == "verified-deb-wrap" || recipe == "verified-appimage-wrap")))
+            throw std::runtime_error("Invalid installed recipe");
     }
     return value;
 }
@@ -141,13 +179,29 @@ static void releasePreviousRoot(const fs::path& state, const Json& journal, cons
 }
 void recover(const fs::path& state, const fs::path& menu) {
     auto file = state / "transaction.json";
+    file_detail::plainFile(file);
     if (!fs::exists(file))
         return;
-    auto journal = Json::parse(read(file));
+    auto journal = parseState(read(file));
     const auto id = journal.at("id").get<std::string>();
     auto target = desktopPath(menu, id);
     const auto current = manifest(state);
+    // Validate the entire recovery record before touching any launcher or root.
+    if (!journal.is_object() || (journal.size() != 3 && journal.size() != 4) ||
+        !token(journal.at("transaction")) ||
+        !(journal.at("desktop").is_null() || journal.at("desktop").is_string()) ||
+        (journal.size() == 4 && !journal.contains("previousRoot")) ||
+        (journal.contains("previousRoot") && !journal.at("previousRoot").is_null() &&
+         !rootPath(state, id, journal.at("previousRoot"))))
+        throw std::runtime_error("Invalid transaction journal");
+    file_detail::plainFile(target);
     if (current.at("transaction") != journal.at("transaction")) {
+        const auto& apps = current.at("apps");
+        const Json expected = apps.contains(id)
+            ? Json(desktopEntry(id, fs::path(apps.at(id).at("root").get<std::string>())))
+            : Json(nullptr);
+        if (!journal.at("desktop").is_null() && journal.at("desktop") != expected)
+            throw std::runtime_error("Recovery launcher does not match committed state");
         if (journal.at("desktop").is_null()) {
             fs::remove(target);
             syncDir(menu);
@@ -171,8 +225,14 @@ void transact(const fs::path& state, const fs::path& menu, Json next, const std:
     const auto previous = manifest(state);
     if (previous.at("apps").contains(id))
         journal["previousRoot"] = previous.at("apps").at(id).at("root");
-    if (fs::exists(target))
-        journal["desktop"] = read(target);
+    file_detail::plainFile(target);
+    if (fs::exists(target)) {
+        auto oldDesktop = read(target);
+        if (!previous.at("apps").contains(id) || oldDesktop !=
+            desktopEntry(id, fs::path(previous.at("apps").at(id).at("root").get<std::string>())))
+            throw std::runtime_error("Existing launcher conflicts with managed application");
+        journal["desktop"] = std::move(oldDesktop);
+    }
     atomicWrite(state / "transaction.json", journal.dump());
     try {
         if (desktop)

@@ -262,9 +262,9 @@ int main() {
             int before = f.builds;
             a.install(f.app("alacritty"), Region::Auto);
             b.install(f.app("alacritty"), Region::Auto);
-            check(wait(a, "alacritty").state == TaskState::Installed &&
-                      wait(b, "alacritty").state == TaskState::Installed,
-                  "cross-instance dedup failed");
+            const auto first = wait(a, "alacritty"), second = wait(b, "alacritty");
+            if (first.state != TaskState::Installed || second.state != TaskState::Installed)
+                throw std::runtime_error("Cross-instance dedup: first=" + first.error + "; second=" + second.error);
             check(f.builds == before + 1, "duplicate build across instances");
         }
         // Actual independent processes contend on flock, not on the in-process mutex.

@@ -9,7 +9,7 @@ NixHarbor is a native graphical app store prototype for NixOS. Search for an app
 Use a C++20 compiler, CMake, Qt 6 Widgets, OpenSSL, libcurl and nlohmann/json. The core library has no Qt dependency. On mm4 and pk4, resolve the checkout's external build paths first. Run the following commands from the project directory.
 
 ```sh
-build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w8 --shell) || exit 1
+build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w9 --shell) || exit 1
 eval "$build_paths"
 mkdir -p "$MYGIT_WORK_DIR" "$MYGIT_TESTS_DIR/tmp" "$MYGIT_CACHE_DIR" "$MYGIT_EVIDENCE_DIR/screenshots"
 export TMPDIR="$MYGIT_TESTS_DIR/tmp"
@@ -18,6 +18,18 @@ cmake -S . -B "$MYGIT_WORK_DIR/cmake.noindex" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$MYGIT_WORK_DIR/cmake.noindex" --parallel
 ctest --test-dir "$MYGIT_WORK_DIR/cmake.noindex" --output-on-failure
 ```
+
+For an instrumented build, configure a separate directory and run the same tests:
+
+```sh
+cmake -S . -B "$MYGIT_WORK_DIR/asan-build" -DCMAKE_BUILD_TYPE=Debug \
+  -DNIXHARBOR_SANITIZERS=ON -DMYGIT_TESTS_DIR="$MYGIT_TESTS_DIR/asan" \
+  -DMYGIT_EVIDENCE_DIR="$MYGIT_EVIDENCE_DIR/asan"
+cmake --build "$MYGIT_WORK_DIR/asan-build" --parallel
+ctest --test-dir "$MYGIT_WORK_DIR/asan-build" --output-on-failure
+```
+
+Settings includes a persistent appearance preference. Automatic follows the system, and Light or Dark selects an explicit theme. The offscreen Qt tests exercise both themes in English and Simplified Chinese.
 
 The native app targets NixOS Linux. macOS supports browsing, interface development and offscreen tests. The Linux install workflow requires Nix with flakes and the new command interface. The tests exercise transfer failures on loopback and install transactions in an isolated user environment.
 
@@ -28,6 +40,8 @@ Run the native executable from the build directory:
 ```
 
 ## Catalog and storage
+
+The [catalog tool guide](catalog/README.md) covers offline verification, local test keys, signing and catalog diffs.
 
 The signed catalog covers `x86_64-linux` and `aarch64-linux`. For WeChat, the recorded size and digest cover the complete Tencent deb. For the other five entries they cover the package expression from a pinned Nixpkgs tree. Nix checks its own packages and dependencies during realization. The download-space check and mirror speed test apply to the payload listed in the catalog. Nix store growth and build scratch can require additional space. See the [catalog provenance](catalog/README.zh-CN.md) and [built-in recipes](recipes/README.zh-CN.md).
 

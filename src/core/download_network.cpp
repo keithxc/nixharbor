@@ -1,4 +1,8 @@
 #include "download_internal.h"
+#include "filesystem_internal.h"
+#include <fcntl.h>
+#include <unistd.h>
+#include <cerrno>
 
 #include <algorithm>
 #include <charconv>
@@ -39,7 +43,8 @@ bool number(std::string_view s, std::uint64_t& n) {
     return ec == std::errc{} && end == s.data() + s.size();
 }
 struct Context {
-    std::ofstream file;
+    int file{-1};
+    ~Context() { if (file >= 0) ::close(file); }
     std::stop_token stop;
     const Progress* progress{};
     std::exception_ptr exception;
@@ -114,9 +119,15 @@ size_t write(char* data, size_t s, size_t n, void* userdata) noexcept {
             return 0;
         }
         if (!c.probe) {
-            c.file.write(data, static_cast<std::streamsize>(length));
-            if (!c.file)
-                return 0;
+            std::size_t written = 0;
+            while (written < length) {
+                auto count = ::write(c.file, data + written, length - written);
+                if (count < 0 && errno == EINTR)
+                    continue;
+                if (count <= 0)
+                    return 0;
+                written += static_cast<std::size_t>(count);
+            }
         }
         c.bytes += length;
         if (*c.progress)
@@ -144,9 +155,13 @@ Response once(const std::string& url, const std::filesystem::path& path, std::ui
     c.size = size;
     c.probe = probe;
     if (!probe) {
-        c.file.open(path, std::ios::binary | (offset ? std::ios::app : std::ios::trunc));
-        if (!c.file)
-            throw std::runtime_error("Cannot write download cache");
+        c.file = file_detail::openFile(path, O_WRONLY | O_CREAT);
+        file_detail::validateFd(c.file);
+        if (offset) {
+            if (::lseek(c.file, 0, SEEK_END) != static_cast<off_t>(offset))
+                throw std::runtime_error("Download partial changed");
+        } else if (::ftruncate(c.file, 0))
+            throw std::runtime_error("Cannot reset download cache");
     }
     auto set = [&](CURLoption option, auto value) {
         if (curl_easy_setopt(curl.get(), option, value) != CURLE_OK)
@@ -188,8 +203,11 @@ Response once(const std::string& url, const std::filesystem::path& path, std::ui
     const auto code = curl_easy_perform(curl.get());
     const auto elapsed = std::chrono::steady_clock::now() - begin;
     if (!probe) {
-        c.file.close();
-        if (!c.file)
+        const int fd = c.file;
+        c.file = -1;
+        const int synced = ::fsync(fd);
+        const int closed = ::close(fd);
+        if (synced || closed)
             throw std::runtime_error("Cannot flush downloaded data to disk");
     }
     if (c.exception)
@@ -213,7 +231,8 @@ Response once(const std::string& url, const std::filesystem::path& path, std::ui
 }
 } // namespace
 bool safeUrl(const std::string& url) {
-    if (url.find_first_of("\r\n\t ") != std::string::npos)
+    if (url.empty() || url.size() > 2048 || url.find('\0') != std::string::npos ||
+        url.find_first_of("\r\n\t ") != std::string::npos)
         return false;
     Url parsed(curl_url(), curl_url_cleanup);
     if (!parsed || curl_url_set(parsed.get(), CURLUPART_URL, url.c_str(), 0))
@@ -227,6 +246,8 @@ bool safeUrl(const std::string& url) {
 Response transfer(const std::string& initial, const std::filesystem::path& path, std::uint64_t offset,
                   std::uint64_t size, bool probe, std::stop_token stop, const Progress& cb,
                   const Limits& limits) {
+    if (!probe && offset > size)
+        throw std::runtime_error("Invalid download offset");
     std::string url = initial;
     std::string scheme = initial.substr(0, initial.find(':'));
     std::transform(scheme.begin(), scheme.end(), scheme.begin(),

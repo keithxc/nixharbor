@@ -38,7 +38,8 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
                 "Install is supported on Linux only / 仅支持 Linux 安装；macOS 可浏览目录");
         auto audit = spec(app.appId);
         if (app.version.empty() || app.version.size() > 128 ||
-            app.version.find_first_of(std::string("\r\n\0", 3)) != std::string::npos)
+            app.version.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.+_-") !=
+                std::string::npos)
             throw std::runtime_error("Invalid version");
         auto arch = hostArch();
         if (arch != "x86_64-linux" && arch != "aarch64-linux")
@@ -61,7 +62,10 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
             if (old["apps"].contains(app.appId) && old["apps"][app.appId]["version"] == app.version) {
                 auto existing =
                     fs::path(old["apps"][app.appId]["root"].get<std::string>()) / "bin" / audit.bin;
-                if (fs::is_regular_file(existing) && access(existing.c_str(), X_OK) == 0) {
+                const auto launcher = menu / ("nixharbor-" + app.appId + ".desktop");
+                if (fs::is_regular_file(existing) && access(existing.c_str(), X_OK) == 0 &&
+                    fs::is_regular_file(fs::symlink_status(launcher)) &&
+                    read(launcher) == desktopEntry(app.appId, fs::path(old["apps"][app.appId]["root"].get<std::string>()))) {
                     status(job, TaskState::Installed);
                     return;
                 }

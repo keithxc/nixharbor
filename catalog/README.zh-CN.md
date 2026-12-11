@@ -89,3 +89,77 @@ C++ 另外强制真实日期、有效期不超过 366 天、核验日不晚于�
 内置样本使用编译信任锚在签名签发时刻以及到期前后以受控时钟核验；
 合成样本使用固定测试时间，避免测试随现实日期过期而失效。
 生产 `loadCatalog` 始终使用系统时钟，未放宽离线过期保护。
+
+## 离线目录维护工具
+
+`nixharbor-catalog-tool` 是 C++20 离线工具，与客户端共用严格内容校验器，
+不访问网络、不调用 Nix、不操作 profile、不发布目录，也不读写运行时防回滚状态。
+本轮工具开发保持随附目录、分离签名及编译信任锚的原始字节。
+构建只需 core 依赖，不需要 Qt；完整英文说明见 [README.md](README.md)。
+
+在源码目录先解析输出路径，再构建：
+
+```sh
+build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w9 --platform macos-arm64 --shell --create) || exit 1
+eval "$build_paths"
+cmake -S . -B "$MYGIT_WORK_DIR/catalog-tool.noindex" -DNIXHARBOR_BUILD_UI=OFF
+cmake --build "$MYGIT_WORK_DIR/catalog-tool.noindex" --target nixharbor-catalog-tool test_catalog_tool
+ctest --test-dir "$MYGIT_WORK_DIR/catalog-tool.noindex" -R '^test_catalog_tool$' --output-on-failure
+tool="$MYGIT_WORK_DIR/catalog-tool.noindex/nixharbor-catalog-tool"
+```
+
+其他主机应换成实际 platform；依赖通过已有工具链或 `CMAKE_PREFIX_PATH` 提供。
+验证随附目录使用内置公钥，签名先于 JSON 解析验证：
+
+```sh
+"$tool" verify --catalog catalog/sample-catalog.json \
+  --signature catalog/sample-catalog.json.sig --now 2026-12-11T12:00:00Z
+```
+
+`--public-key PEM` 仅为此工具选择外部 Ed25519 公钥，输出标明
+`external-tool-only`，不能更换客户端信任锚。工具验证不会推进已接受版本，
+也不代表通过了某位用户的防回滚及同版本替换检查；客户端仍自行实施这些检查。
+
+在解析后的测试目录生成临时本地密钥并签名：
+
+```sh
+mkdir -p "$MYGIT_TESTS_DIR/catalog-tool-keys"
+chmod 700 "$MYGIT_TESTS_DIR/catalog-tool-keys"
+keys="$MYGIT_TESTS_DIR/catalog-tool-keys"
+"$tool" keygen --local-test --private-key "$keys/private.pem" --public-key "$keys/public.pem"
+"$tool" sign --catalog catalog/sample-catalog.json --private-key "$keys/private.pem" \
+  --output "$keys/test-catalog.sig" --now 2026-12-11T12:00:00Z
+"$tool" verify --catalog catalog/sample-catalog.json --signature "$keys/test-catalog.sig" \
+  --public-key "$keys/public.pem" --now 2026-12-11T12:00:00Z
+```
+
+`keygen` 必须传 `--local-test`，不安装公钥。本地密钥签发的目录不能通过内置
+信任锚验证。私钥必须在 Git 仓库外、当前用户所有的 0700 目录内，文件必须为
+当前用户所有的 0600 普通文件且只有一个硬链接。不打印密钥内容；私钥不得进入
+日志、证据、安装包或提交。加密 PEM 私钥会直接拒绝，不交互索取密码。
+`sign` 先用共用校验器验证内容，再对原始完整字节签名，不格式化 JSON。
+相同输入与密钥产生相同的 64 字节原始分离签名。
+
+所有输出均独占创建并 fsync，拒绝覆盖、输出符号链接、带符号链接的父路径及
+不存在的父目录。调用者须先创建目录。两个密钥文件不是单个文件系统事务；
+第二个写入失败时，第一个已安全创建的文件会保留，请先检查，再选择新文件名
+重试。工具不会覆盖或自动删除已有密钥。
+
+审核两个未签名候选目录：
+
+```sh
+"$tool" diff --old /absolute/path/to/old.json --new /absolute/path/to/candidate.json \
+  --now 2026-12-11T12:00:00Z
+```
+
+`diff` 对两份内容实施共用严格校验，但不验证签名，JSON 明确标记
+`authenticated: false`。输出按 appId 和 artifact 架构键组织的确定性 RFC 6902
+操作，以及两边的完整字节摘要与目录版本。应用或架构条目重排不产生语义差异，
+别名和来源列表顺序的变化仍显示。签名前应逐项审核版本、有效期、大小、摘要、
+来源、同意条款与分发条件。
+
+`--now` 只接受 `YYYY-MM-DDTHH:MM:SSZ` UTC 格式，默认使用实际系统时间。
+固定该参数可重复历史核验，不改变客户端时钟或过期规则。外部公钥和受控时间
+只属于工具；客户端继续使用编译公钥及真实时钟。成功返回 0（有差异也算成功），
+失败在 stderr 报错并返回 1。测试覆盖本地签名、原始字节篡改、错误签名长度、
+严格字段/重复键、过期、确定性差异、信任隔离及密钥/输出路径安全。

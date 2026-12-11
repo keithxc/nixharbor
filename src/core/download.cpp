@@ -1,4 +1,6 @@
 #include "download_internal.h"
+#include "filesystem_internal.h"
+#include <sys/stat.h>
 
 #include <nlohmann/json.hpp>
 #include <openssl/evp.h>
@@ -24,19 +26,22 @@ void cancelled(std::stop_token stop) {
     if (stop.stop_requested())
         throw std::runtime_error("Download cancelled");
 }
-void plainFile(const fs::path& path) {
-    auto status = fs::symlink_status(path);
-    if (fs::exists(status) && !fs::is_regular_file(status))
-        throw std::runtime_error("Unsafe cache file: " + path.string());
-}
+using file_detail::plainFile;
 class Lock {
     int fd{-1};
 
   public:
     Lock(const fs::path& path, std::stop_token stop) {
-        fd = ::open(path.c_str(), O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
+        fd = file_detail::openFile(path, O_CREAT | O_RDWR);
         if (fd < 0)
             throw std::runtime_error("Cannot lock download cache");
+        try {
+            file_detail::validateFd(fd);
+        } catch (...) {
+            ::close(fd);
+            fd = -1;
+            throw;
+        }
         while (::flock(fd, LOCK_EX | LOCK_NB)) {
             if (errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) {
                 ::close(fd);
@@ -63,9 +68,14 @@ std::set<std::string> readBans(const fs::path& path) {
     if (!fs::exists(path))
         return {};
     try {
-        std::ifstream in(path);
-        auto j = nlohmann::json::parse(in);
-        return j.at("urls").get<std::set<std::string>>();
+        auto j = nlohmann::json::parse(file_detail::read(path, 65536));
+        if (!j.is_object() || j.size() != 1 || !j.at("urls").is_array() || j.at("urls").size() > 16)
+            throw std::runtime_error("Invalid mirror ban state");
+        auto result = j.at("urls").get<std::set<std::string>>();
+        for (const auto& url : result)
+            if (url.size() > 2048 || !safeUrl(url))
+                throw std::runtime_error("Invalid banned URL");
+        return result;
     } catch (const std::exception&) {
         throw std::runtime_error("Cannot read mirror ban state: " + path.string());
     }
@@ -74,14 +84,36 @@ void saveBans(const fs::path& path, const std::set<std::string>& bans) {
     auto tmp = path;
     tmp += ".tmp";
     plainFile(tmp);
-    {
-        std::ofstream out(tmp, std::ios::trunc);
-        out << nlohmann::json{{"urls", bans}}.dump(2) << '\n';
-        out.close();
-        if (!out)
-            throw std::runtime_error("Cannot persist mirror ban state");
+    struct Directory {
+        int fd;
+        ~Directory() { ::close(fd); }
+    } parent{file_detail::openDirectory(path.parent_path())};
+    const int fd = ::openat(parent.fd, tmp.filename().c_str(),
+                            O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
+    if (fd < 0)
+        throw std::runtime_error("Cannot persist mirror ban state");
+    try {
+        file_detail::validateFd(fd);
+        if (::ftruncate(fd, 0))
+            throw std::runtime_error("Cannot reset mirror ban state");
+        const auto bytes = nlohmann::json{{"urls", bans}}.dump(2) + "\n";
+        std::size_t offset = 0;
+        while (offset < bytes.size()) {
+            const auto count = ::write(fd, bytes.data() + offset, bytes.size() - offset);
+            if (count < 0 && errno == EINTR)
+                continue;
+            if (count <= 0)
+                throw std::runtime_error("Cannot persist mirror ban state");
+            offset += static_cast<std::size_t>(count);
+        }
+        if (::fsync(fd) || ::renameat(parent.fd, tmp.filename().c_str(), parent.fd, path.filename().c_str()) ||
+            ::fsync(parent.fd))
+            throw std::runtime_error("Cannot commit mirror ban state");
+        ::close(fd);
+    } catch (...) {
+        ::close(fd);
+        throw;
     }
-    fs::rename(tmp, path);
 }
 void checkSpace(const fs::path& cache, std::uint64_t size, std::uint64_t partial) {
     auto budget = diskBudget(size, partial, fs::space(cache).available);
@@ -110,21 +142,32 @@ std::string diskDeficitMessage(std::uint64_t bytes) {
     return message.str();
 }
 std::string digestFile(const fs::path& path, std::stop_token stop) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
+    cancelled(stop);
+    file_detail::plainFile(path);
+    const int raw = file_detail::openFile(path, O_RDONLY);
+    if (raw < 0)
         throw std::runtime_error("Cannot read cached download");
+    struct Reader {
+        int fd;
+        ~Reader() { ::close(fd); }
+    } in{raw};
+    file_detail::validateFd(in.fd);
     std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
     if (!ctx || EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr) != 1)
         throw std::runtime_error("SHA-256 initialization failed");
     std::array<char, 65536> buffer{};
-    while (in) {
+    for (;;) {
         cancelled(stop);
-        in.read(buffer.data(), buffer.size());
-        if (EVP_DigestUpdate(ctx.get(), buffer.data(), static_cast<std::size_t>(in.gcount())) != 1)
+        auto count = ::read(in.fd, buffer.data(), buffer.size());
+        if (count < 0 && errno == EINTR)
+            continue;
+        if (count < 0)
+            throw std::runtime_error("Cannot read cached download");
+        if (!count)
+            break;
+        if (EVP_DigestUpdate(ctx.get(), buffer.data(), static_cast<std::size_t>(count)) != 1)
             throw std::runtime_error("SHA-256 update failed");
     }
-    if (!in.eof())
-        throw std::runtime_error("Cannot read cached download");
     std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
     unsigned length = 0;
     if (EVP_DigestFinal_ex(ctx.get(), digest.data(), &length) != 1)
@@ -138,17 +181,19 @@ fs::path fetch(const Artifact& a, Region region, const fs::path& cache, std::sto
                Progress progress, const Limits& limits) {
     cancelled(stop);
     if (a.sha256.size() != 64 || a.sha256.find_first_not_of("0123456789abcdef") != std::string::npos ||
+        !a.size || a.sha256 == std::string(64, '0') ||
         a.size > static_cast<std::uint64_t>(std::numeric_limits<curl_off_t>::max()))
         throw std::runtime_error("Invalid signed download size or SHA-256");
     if (limits.attempts == 0 || limits.connectMs <= 0 || limits.transferMs <= 0 || limits.probeMs <= 0)
         throw std::runtime_error("Invalid download limits");
-    fs::create_directories(cache);
+    file_detail::directories(cache);
     Lock lock(cache / (a.sha256 + ".lock"), stop);
     auto final = cache / (a.sha256 + ".blob");
     auto partial = cache / (a.sha256 + ".part");
     auto banPath = cache / (a.sha256 + ".banned.json");
     plainFile(final);
     plainFile(partial);
+    auto bans = readBans(banPath);
     if (verified(final, a, stop)) {
         if (progress)
             progress(a.size, a.size);
@@ -162,7 +207,6 @@ fs::path fetch(const Artifact& a, Region region, const fs::path& cache, std::sto
     }
     if (fs::exists(partial) && fs::file_size(partial) >= a.size)
         fs::remove(partial);
-    auto bans = readBans(banPath);
     auto urls = mirrors(a, region);
     std::erase_if(urls, [&](const auto& u) { return bans.contains(u); });
     checkSpace(cache, a.size, fs::exists(partial) ? fs::file_size(partial) : 0);

@@ -1,4 +1,5 @@
 #include "catalog_internal.h"
+#include "filesystem_internal.h"
 
 #include <nlohmann/json.hpp>
 #include <openssl/evp.h>
@@ -277,18 +278,6 @@ Validated validate(const J& root, sys_seconds now) {
     }
     return v;
 }
-void durableDirectories(const std::filesystem::path& path) {
-    if (std::filesystem::exists(path))
-        return;
-    auto parent = path.parent_path();
-    if (parent.empty())
-        parent = ".";
-    durableDirectories(parent);
-    if (std::filesystem::create_directory(path)) {
-        Fd fd(open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-        require(fsync(fd.n) == 0, "new state directory parent fsync failed");
-    }
-}
 void privateFile(int fd) {
     struct stat st{};
     require(fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1 && st.st_uid == geteuid() &&
@@ -325,6 +314,10 @@ std::string folded(std::string s) {
 }
 } // namespace
 namespace catalog_detail {
+Catalog validateBytes(const std::string& bytes, Clock::time_point now) {
+    require(bytes.size() <= 2 * 1024 * 1024, "catalog size limit exceeded");
+    return validate(parse(bytes), floor<seconds>(now)).catalog;
+}
 Catalog load(const std::filesystem::path& data, const std::filesystem::path& state, const PublicKey& key,
              Clock::time_point clockNow) {
     Fd dataFd(open(data.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
@@ -335,7 +328,7 @@ Catalog load(const std::filesystem::path& data, const std::filesystem::path& sta
     auto valid = validate(parse(bytes), now);
     const auto hash = digest(bytes);
     const bool created = !std::filesystem::exists(state);
-    durableDirectories(state);
+    file_detail::directories(state);
     if (created)
         require(chmod(state.c_str(), 0700) == 0, "cannot secure state directory");
     Fd stateFd(open(state.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));

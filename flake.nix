@@ -20,12 +20,12 @@
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
-                ./CMakeLists.txt ./VERSION ./src ./tests
+                ./CMakeLists.txt ./VERSION ./src ./tests ./tools
                 ./packaging/nixharbor.desktop
                 (pkgs.lib.fileset.fileFilter
                   (file: builtins.elem file.name [
                     "sample-catalog.json" "sample-catalog.sig" "sample-catalog.json.sig"
-                    "schema.json" "recipe-revision.txt"
+                    "schema.json" "recipe-revision.txt" "signing-public.pem"
                   ]) ./catalog)
                 (if builtins.pathExists ./recipes then
                   pkgs.lib.fileset.fileFilter (file: file.hasExt "nix") ./recipes
