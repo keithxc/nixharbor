@@ -1,0 +1,655 @@
+#include "ui/store_window.h"
+#include "ui/adaptive_ui.h"
+#include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QMessageBox>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QProgressBar>
+#include <QFontMetricsF>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QThread>
+#include <QTimer>
+#include <QTextEdit>
+#include <QVBoxLayout>
+#include <filesystem>
+#include <iostream>
+#include <mutex>
+#include <stdexcept>
+using namespace nh;
+using namespace nh::ui;
+namespace {
+void require(bool ok, const std::string& why) {
+    if (!ok)
+        throw std::runtime_error(why);
+}
+void settle(int ms = 80) {
+    QElapsedTimer t;
+    t.start();
+    do {
+        QApplication::processEvents();
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QThread::msleep(2);
+    } while (t.elapsed() < ms);
+}
+template <class F> void until(F condition, const char* message) {
+    QElapsedTimer t;
+    t.start();
+    while (!condition() && t.elapsed() < 4000)
+        settle(10);
+    require(condition(), message);
+}
+QPushButton* button(QWidget& w, const char* name) {
+    auto* b = w.findChild<QPushButton*>(name);
+    require(b, std::string("Missing action: ") + name);
+    return b;
+}
+void click(QWidget& w, const char* name) {
+    auto* b = button(w, name);
+    require(b->isEnabled(), std::string("Disabled: ") + name);
+    b->click();
+    settle();
+}
+struct Model {
+    std::mutex mutex;
+    Catalog catalog;
+    std::map<std::string, std::string> installed;
+    std::map<std::string, Task> tasks;
+    int installs{}, opens{}, removes{}, probes{};
+    bool clean{}, failCatalog{}, failOpen{};
+    std::string installError, removedId;
+    Artifact probedArtifact;
+    Region chosen{Region::Auto}, probeRegion{Region::Auto};
+};
+Services services(const std::shared_ptr<Model>& m) {
+    return {[m] {
+                std::lock_guard l(m->mutex);
+                if (m->failCatalog)
+                    throw std::runtime_error("signature rejected");
+                return m->catalog;
+            },
+            [m] {
+                std::lock_guard l(m->mutex);
+                return m->installed;
+            },
+            [m] {
+                std::lock_guard l(m->mutex);
+                return m->tasks;
+            },
+            [m](const App& a, Region r) {
+                std::lock_guard l(m->mutex);
+                ++m->installs;
+                m->chosen = r;
+                if (!m->installError.empty())
+                    throw std::runtime_error(m->installError);
+                auto size = a.artifacts.front().size;
+                m->tasks[a.appId] = {TaskState::Running, size / 4, size, {}};
+            },
+            [m](const std::string& id) {
+                std::lock_guard l(m->mutex);
+                m->tasks[id].state = TaskState::Cancelled;
+            },
+            [m](const std::string&) {
+                std::lock_guard l(m->mutex);
+                if (m->failOpen)
+                    throw std::runtime_error("launcher unavailable");
+                ++m->opens;
+            },
+            [m](const std::string& id, bool clean) {
+                std::lock_guard l(m->mutex);
+                m->installed.erase(id);
+                m->tasks.erase(id);
+                ++m->removes;
+                m->clean = clean;
+                m->removedId = id;
+            },
+            [m](const Artifact& a, Region r, std::stop_token) {
+                std::lock_guard l(m->mutex);
+                ++m->probes;
+                m->probeRegion = r;
+                m->probedArtifact = a;
+                return std::vector<Probe>{{a.global.front(), true, 42, 2000000}, {a.cn.front(), false, 0, 0}};
+            }};
+}
+std::shared_ptr<Model> model() {
+    auto m = std::make_shared<Model>();
+    m->catalog.version = 8;
+    std::vector<std::string> ids{"vlc", "wechat", "qq", "gimp", "inkscape", "alacritty"};
+    std::vector<std::string> en{"VLC", "WeChat", "QQ", "GIMP", "Inkscape", "Alacritty"};
+    std::vector<std::string> zh{"VLC 媒体播放器",    "微信",          "QQ", "GIMP 图像编辑器",
+                                "Inkscape 矢量绘图", "Alacritty 终端"};
+    std::vector<std::string> cats{"media",    "communication", "communication",
+                                  "graphics", "graphics",      "utilities"};
+    // Representative catalog metadata; payloads are recipe files, not app binaries.
+    std::vector<std::string> publishers{"VideoLAN",     "Tencent",          "Tencent",
+                                        "GIMP Project", "Inkscape Project", "Alacritty Project"};
+    std::vector<std::string> versions{"3.0.24", "4.1.13.29", "3.2.35-2026-11-03", "3.2.8", "1.4.4", "0.17.0"};
+    std::vector<std::string> licenses{"LGPL-2.1-or-later", "Proprietary",      "Proprietary",
+                                      "GPL-3.0-or-later",  "GPL-3.0-or-later", "Apache-2.0"};
+    std::vector<std::uint64_t> sizes{7459, 1576, 2279, 9075, 5243, 4854};
+    for (size_t n = 0; n < ids.size(); ++n) {
+        App a;
+        a.appId = ids[n];
+        a.nameEn = en[n];
+        a.nameZh = zh[n];
+        a.publisher = publishers[n];
+        a.version = versions[n];
+        a.category = cats[n];
+        a.license = licenses[n];
+        a.lastVerifiedDate = "2026-12-11";
+        a.requiresConsent = n == 1 || n == 2;
+        a.redistribution = a.requiresConsent ? "Publisher terms apply."
+                                             : "Application remains subject to its upstream license.";
+        a.aliases = {en[n], zh[n]};
+        a.artifacts.push_back({hostArch(),
+                               "nixpkgs-attr",
+                               "",
+                               sizes[n],
+                               {"https://cn.example.test/recipes/" + a.appId + ".nix"},
+                               {"https://global.example.test/recipes/" + a.appId + ".nix"}});
+        m->catalog.apps.push_back(a);
+    }
+    m->installed = {{"vlc", "3.0.23"}, {"gimp", "3.2.8"}, {"retired-app", "2.0.0"}};
+    m->tasks = {{"wechat", {TaskState::Running, 788, 1576, {}}},
+                {"qq", {TaskState::Paused, 512, 2279, "network timeout"}},
+                {"inkscape", {TaskState::Cancelled, 0, 0, {}}}};
+    return m;
+}
+void geometry(QWidget& w, bool widths = true) {
+    settle(60); // Let queued task updates and Qt layout requests reach a stable frame.
+    for (auto* b : w.findChildren<QPushButton*>())
+        if (b->isVisibleTo(&w)) {
+            require(b->width() >= b->fontMetrics().horizontalAdvance(b->text()) + 16,
+                    "Clipped action: " + b->text().toStdString());
+            require(b->height() >= b->fontMetrics().height() + 8,
+                    "Short action: " + b->objectName().toStdString() + " " + b->text().toStdString() +
+                        " height=" + std::to_string(b->height()) +
+                        " font=" + std::to_string(b->fontMetrics().height()));
+            const QFontMetricsF metrics(b->font());
+            require(b->width() >= metrics.horizontalAdvance(b->text()) + 16 &&
+                        b->height() >= metrics.height() + 8,
+                    "Action clips fractional font metrics");
+        }
+    for (auto* label : w.findChildren<QLabel*>())
+        if (label->isVisibleTo(&w) && !label->text().isEmpty()) {
+            require(label->width() > 20, "Label has no room: " + label->text().toStdString());
+            int need = label->heightForWidth(label->width());
+            require(need < 0 || label->height() + 3 >= need, "Clipped label: " + label->text().toStdString());
+        }
+    for (auto* parent : w.findChildren<QWidget*>()) {
+        if (!parent->layout())
+            continue;
+        auto kids = parent->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
+        for (int i = 0; i < kids.size(); ++i)
+            for (int j = i + 1; j < kids.size(); ++j)
+                if (kids[i]->isVisibleTo(&w) && kids[j]->isVisibleTo(&w))
+                    require(!kids[i]->geometry().intersects(kids[j]->geometry()),
+                            "Overlapping rows or controls in " + parent->objectName().toStdString());
+    }
+    if (auto* categories = w.findChild<QWidget*>("categories"); categories && categories->isVisibleTo(&w)) {
+        auto pills = categories->findChildren<QPushButton*>();
+        int natural = 0;
+        for (auto* pill : pills) {
+            natural += pill->sizeHint().expandedTo(pill->minimumSize()).width();
+            require(pill->width() == pill->sizeHint().expandedTo(pill->minimumSize()).width(),
+                    "Category stretched into a grid button");
+            require(categories->rect().contains(pill->geometry()), "Category outside container");
+        }
+        natural += (pills.size() - 1) * categories->layout()->spacing();
+        if (natural <= categories->width())
+            for (auto* pill : pills)
+                require(pill->y() == pills.front()->y(), "Categories did not use one compact row");
+        else
+            require(pills.back()->y() > pills.front()->y(), "Categories did not wrap");
+    }
+    if (widths && dynamic_cast<StoreWindow*>(&w)) {
+        const auto original = w.size();
+        for (int width : {640, 700}) {
+            w.resize(width, 760);
+            settle();
+            require(w.width() == width, "Window minimum width grew");
+            geometry(w, false);
+        }
+        w.resize(original);
+        settle();
+        geometry(w, false);
+    }
+}
+void shot(QWidget& w, const QString& path) {
+    require(w.grab().save(path), "Screenshot failed");
+}
+void categoryReflow(bool zh) {
+    QWidget filters;
+    auto* layout = new FlowLayout(&filters);
+    applyTheme(&filters);
+    for (const auto& name : zh ? QStringList{"全部", "影音", "通讯", "图像", "工具"}
+                               : QStringList{"All apps", "Media", "Communication", "Graphics", "Utilities"})
+        layout->addWidget(new QPushButton(name));
+    filters.resize(280, 220);
+    filters.show();
+    geometry(filters);
+    const auto pills = filters.findChildren<QPushButton*>();
+    require(pills.back()->y() > pills.front()->y(), "Narrow category row did not reflow");
+    for (auto* pill : pills)
+        require(filters.rect().contains(pill->geometry()), "Wrapped category clipped");
+    filters.resize(1100, 220);
+    settle();
+    geometry(filters);
+    for (auto* pill : pills)
+        require(pill->y() == pills.front()->y(), "Wide category row did not compact");
+}
+} // namespace
+int main(int argc, char** argv) {
+    try {
+        auto tests = qEnvironmentVariable("MYGIT_TESTS_DIR");
+        require(!tests.isEmpty(), "MYGIT_TESTS_DIR required");
+        auto home = tests + "/ui-isolated";
+        QDir().mkpath(home + "/tmp");
+        qputenv("HOME", home.toUtf8());
+        qputenv("XDG_CONFIG_HOME", (home + "/config").toUtf8());
+        qputenv("XDG_DATA_HOME", (home + "/data").toUtf8());
+        qputenv("XDG_CACHE_HOME", (home + "/cache").toUtf8());
+        qputenv("TMPDIR", (home + "/tmp").toUtf8());
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        QApplication app(argc, argv);
+        app.setOrganizationName("NixHarborUITests");
+        app.setApplicationName("NixHarborUITests");
+        auto config = home + "/config";
+        QDir().mkpath(config);
+        auto evidence = qEnvironmentVariable("MYGIT_EVIDENCE_DIR") + "/screenshots/ui-review";
+        require(!qEnvironmentVariable("MYGIT_EVIDENCE_DIR").isEmpty(), "MYGIT_EVIDENCE_DIR required");
+        QDir().mkpath(evidence);
+        QFont base = app.font();
+        if (base.pointSizeF() <= 0)
+            base.setPointSizeF(12);
+        for (bool zh : {false, true})
+            for (double scale : {1., 1.35}) {
+                QSettings prefs(config + "/preferences.ini", QSettings::IniFormat);
+                prefs.setValue("language", zh ? "zh_CN" : "en");
+                prefs.setValue("region", 2);
+                prefs.sync();
+                QFont f = base;
+                f.setPointSizeF(base.pointSizeF() * scale);
+                app.setFont(f);
+                categoryReflow(zh);
+                auto m = model();
+                auto api = services(m);
+                api.preferencesFile = (config + "/preferences.ini").toStdString();
+                StoreWindow w(api);
+                w.resize(1120, 980);
+                w.show();
+                until([&] { return w.findChild<QPushButton*>("install_alacritty"); },
+                      "Collection did not load");
+                settle();
+                require(button(w, "discover")->text() == (zh ? "探索" : "Discover"),
+                        "Wrong navigation language");
+                require(button(w, "myapps")->text() == (zh ? "我的应用" : "My Apps"),
+                        "Wrong library navigation");
+                require(button(w, "settings")->text() == (zh ? "设置" : "Settings"),
+                        "Wrong settings navigation");
+                require(w.findChild<QLabel*>("page_title")->text() == (zh ? "探索应用" : "Discover apps"),
+                        "Wrong page title");
+                require(w.findChild<QLabel*>("bytes_wechat")->text() ==
+                            (zh ? "788 字节 / 1.54 KiB" : "788 bytes of 1.54 KiB"),
+                        "Small recipe bytes rounded away");
+                require(button(w, "cancel_wechat")->text() == (zh ? "取消" : "Cancel"),
+                        "Missing running state");
+                require(button(w, "install_qq")->text() == (zh ? "重试" : "Retry"), "Missing retry state");
+                geometry(w);
+                auto suffix = QString(zh ? "zh_CN" : "en") + (scale == 1. ? "" : "-135");
+                shot(w, evidence + "/" + suffix + ".png");
+                w.resize(640, 760);
+                settle();
+                geometry(w);
+                shot(w, evidence + "/" + suffix + "-narrow.png");
+                w.resize(1120, 980);
+                settle();
+                auto transfer = [&](std::uint64_t done, std::uint64_t total, const QString& expected) {
+                    {
+                        std::lock_guard l(m->mutex);
+                        m->tasks["wechat"] = {TaskState::Running, done, total, {}};
+                    }
+                    until([&] { return w.findChild<QLabel*>("bytes_wechat")->text() == expected; },
+                          "Transfer presentation did not refresh");
+                };
+                transfer(20, 100, zh ? "20 字节 / 100 字节" : "20 bytes of 100 bytes");
+                transfer(1024, 2048, zh ? "1.00 KiB / 2.00 KiB" : "1.00 KiB of 2.00 KiB");
+                transfer(1048576, 2097152, zh ? "1.00 MiB / 2.00 MiB" : "1.00 MiB of 2.00 MiB");
+                for (auto total : {1576, 0}) {
+                    transfer(total, total, zh ? "正在准备应用" : "Preparing app");
+                    auto* progress = w.findChild<QProgressBar*>("progress_wechat");
+                    require(progress->minimum() == 0 && progress->maximum() == 0,
+                            "Build shown as completed transfer");
+                    require(button(w, "cancel_wechat")->isEnabled() &&
+                                !w.findChild<QPushButton*>("open_wechat"),
+                            "Build shown as installed");
+                    geometry(w);
+                }
+                transfer(788, 1576, zh ? "788 字节 / 1.54 KiB" : "788 bytes of 1.54 KiB");
+                {
+                    std::lock_guard l(m->mutex);
+                    m->tasks["qq"].error = "Insufficient disk space: need 1234567 more bytes (1.18 MiB)";
+                }
+                until(
+                    [&] {
+                        auto* card = w.findChild<QWidget*>("app_qq");
+                        for (auto* l : card->findChildren<QLabel*>())
+                            if (l->text().contains("1,234,567"))
+                                return true;
+                        return false;
+                    },
+                    "Exact disk deficit missing from card");
+                auto* diskCard = w.findChild<QWidget*>("app_qq");
+                bool localized = false;
+                for (auto* l : diskCard->findChildren<QLabel*>())
+                    if (l->text().contains(zh ? "还需释放 1,234,567 字节" : "Free 1,234,567 more bytes"))
+                        localized = true;
+                require(localized, "Disk deficit was not localized");
+                geometry(w);
+                click(w, "install_qq");
+                auto* consent = w.findChild<QMessageBox*>();
+                require(consent, "Publisher consent missing");
+                auto* terms = consent->findChild<QLabel*>("qt_msgbox_informativelabel");
+                require(terms && terms->text().contains("https://zc.qq.com/chs/agreement1_chs.html") &&
+                            terms->textInteractionFlags().testFlag(Qt::LinksAccessibleByKeyboard),
+                        "Publisher agreement is not available");
+                geometry(*consent);
+                shot(*consent, evidence + "/" + suffix + "-consent.png");
+                for (auto* b : consent->buttons())
+                    if (consent->buttonRole(b) == QMessageBox::RejectRole) {
+                        b->click();
+                        break;
+                    }
+                settle();
+                {
+                    std::lock_guard l(m->mutex);
+                    require(m->installs == 0, "Installed without accepting publisher terms");
+                }
+                auto* search = w.findChild<QLineEdit*>("search");
+                search->setText("微信");
+                settle();
+                require(w.findChild<QWidget*>("app_wechat"), "Chinese alias missing");
+                require(!w.findChild<QWidget*>("app_vlc"), "Search did not filter");
+                search->setText("nothing-matches-here");
+                settle();
+                geometry(w);
+                shot(w, evidence + "/" + suffix + "-empty-search.png");
+                search->clear();
+                settle();
+                click(w, "category_graphics");
+                require(!w.findChild<QWidget*>("app_vlc"), "Category did not filter");
+                click(w, "category_");
+                click(w, "myapps");
+                geometry(w);
+                require(w.findChild<QWidget*>("app_retired-app"), "Removed catalog app lost");
+                require(button(w, "install_vlc")->text() == (zh ? "更新" : "Update"), "Update missing");
+                shot(w, evidence + "/" + suffix + "-myapps.png");
+                click(w, "open_vlc");
+                until(
+                    [&] {
+                        std::lock_guard l(m->mutex);
+                        return m->opens == 1;
+                    },
+                    "Launcher not called");
+                {
+                    std::lock_guard l(m->mutex);
+                    m->failOpen = true;
+                }
+                click(w, "open_vlc");
+                until([&] { return w.findChild<QMessageBox*>(); }, "Thrown launcher error was lost");
+                auto* failure = w.findChild<QMessageBox*>();
+                require(failure->detailedText().contains("launcher"), "Error diagnostics missing");
+                geometry(*failure);
+                failure->accept();
+                settle();
+                {
+                    std::lock_guard l(m->mutex);
+                    m->failOpen = false;
+                    m->tasks["vlc"] = {TaskState::Paused, 0, 100, "digest mismatch"};
+                }
+                until([&] { return button(w, "install_vlc")->text() == (zh ? "重试" : "Retry"); },
+                      "Update failure missing");
+                require(button(w, "open_vlc")->isEnabled(), "Failed update lost old app");
+                geometry(w);
+                shot(w, evidence + "/" + suffix + "-failed-update.png");
+                require(w.findChild<QLabel*>("uninstall_note_vlc")->text() ==
+                            (zh ? "保留个人文件。" : "Keeps personal files."),
+                        "Keep-files note missing");
+                click(w, "remove_vlc");
+                require(!w.findChild<QDialog*>(), "Default uninstall opened a dialog");
+                until(
+                    [&] {
+                        std::lock_guard l(m->mutex);
+                        return m->removes == 1;
+                    },
+                    "One-click uninstall not called");
+                {
+                    std::lock_guard l(m->mutex);
+                    require(!m->clean && m->removedId == "vlc",
+                            "Default uninstall did not call uninstall(id,false)");
+                    m->installed["vlc"] = "3.0.23";
+                }
+                until([&] { return w.findChild<QPushButton*>("remove_vlc"); }, "Restored app missing");
+                click(w, "details_vlc");
+                click(w, "detail_clear");
+                auto* confirm = w.findChild<QMessageBox*>("clear_settings_confirmation");
+                require(confirm, "Cleanup confirmation missing");
+                require(confirm->defaultButton() == confirm->button(QMessageBox::No),
+                        "Destructive confirmation default is unsafe");
+                require(confirm->text().contains(home + "/config/vlc") &&
+                            confirm->text().contains(home + "/cache/vlc"),
+                        "Confirmation does not match Store cleanup directories");
+                require(!confirm->text().contains("chat", Qt::CaseInsensitive) &&
+                            !confirm->text().contains("聊天"),
+                        "Cleanup promises chat deletion");
+                geometry(*confirm);
+                shot(*confirm, evidence + "/" + suffix + "-clear-settings.png");
+                confirm->button(QMessageBox::No)->click();
+                settle();
+                {
+                    std::lock_guard l(m->mutex);
+                    require(m->removes == 1 && m->installed.contains("vlc"),
+                            "Refused destructive confirmation uninstalled app");
+                }
+                require(w.findChild<QPushButton*>("detail_clear"), "Refusal did not preserve details");
+                click(w, "detail_clear");
+                confirm = w.findChild<QMessageBox*>("clear_settings_confirmation");
+                confirm->button(QMessageBox::Yes)->click();
+                settle();
+                until(
+                    [&] {
+                        std::lock_guard l(m->mutex);
+                        return m->removes == 2;
+                    },
+                    "Confirmed cleanup not called");
+                {
+                    std::lock_guard l(m->mutex);
+                    require(m->clean && m->removedId == "vlc",
+                            "Confirmed cleanup did not call uninstall(id,true)");
+                    m->installed["vlc"] = "3.0.23";
+                }
+                until([&] { return w.findChild<QPushButton*>("open_vlc"); }, "Restored app missing");
+                click(w, "details_gimp");
+                click(w, "detail_clear");
+                confirm = w.findChild<QMessageBox*>("clear_settings_confirmation");
+                require(confirm->text().contains(home + "/config/GIMP") &&
+                            confirm->text().contains(home + "/cache/GIMP"),
+                        "GIMP cleanup directory casing differs from Store");
+                confirm->button(QMessageBox::No)->click();
+                settle();
+                qputenv("XDG_CONFIG_HOME", "");
+                qputenv("XDG_CACHE_HOME", "");
+                click(w, "detail_clear");
+                confirm = w.findChild<QMessageBox*>("clear_settings_confirmation");
+                require(confirm->text().contains(home + "/.config/GIMP") &&
+                            confirm->text().contains(home + "/.cache/GIMP"),
+                        "Empty XDG cleanup paths did not use Store fallbacks");
+                confirm->button(QMessageBox::No)->click();
+                settle();
+                qputenv("XDG_CONFIG_HOME", (home + "/config").toUtf8());
+                qputenv("XDG_CACHE_HOME", (home + "/cache").toUtf8());
+                {
+                    std::lock_guard l(m->mutex);
+                    require(m->removes == 2 && m->installed.contains("gimp"), "Refused cleanup changed GIMP");
+                }
+                click(w, "settings");
+                geometry(w);
+                auto* region = w.findChild<QComboBox*>("region");
+                require(region->currentIndex() == 2, "Region lost");
+                auto* probeApp = w.findChild<QComboBox*>("probe_app");
+                require(probeApp && !probeApp->accessibleName().isEmpty(), "Settings probe app unlabeled");
+                probeApp->setCurrentIndex(probeApp->findData("gimp"));
+                settle();
+                require(w.findChild<QComboBox*>("probe_app")->currentText().contains("gimp"),
+                        "Probe app not explicit");
+                auto checkSettingsProbe = [&](int index, Region expected, int count) {
+                    w.findChild<QComboBox*>("region")->setCurrentIndex(index);
+                    click(w, "probe");
+                    until(
+                        [&] {
+                            auto* l = w.findChild<QLabel*>("probe_results");
+                            return l && l->text().contains("42");
+                        },
+                        "Direct Settings probe not displayed");
+                    const auto result = w.findChild<QLabel*>("probe_results")->text();
+                    require(result.contains("https://global.example.test/recipes/gimp.nix") &&
+                                result.contains("https://cn.example.test/recipes/gimp.nix"),
+                            "Full actual probe URLs missing");
+                    require(result.contains(zh ? "可连接 · 42 毫秒 · 2.0 MB/秒"
+                                               : "Available · 42 ms · 2.0 MB/s") &&
+                                result.contains(zh ? "暂不可用" : "Unavailable"),
+                            "Reachability, latency or speed missing");
+                    require(result.contains(zh ? "地区：" : "Region:") &&
+                                result.contains(expected == Region::China
+                                                    ? (zh ? "中国大陆" : "Mainland China")
+                                                    : (zh ? "全球" : "Global")),
+                            "Result lost actual Region");
+                    {
+                        std::lock_guard l(m->mutex);
+                        require(m->probes == count && m->probeRegion == expected,
+                                "Settings did not pass selected Region");
+                        require(m->probedArtifact.arch == hostArch() &&
+                                    m->probedArtifact.cn == m->catalog.apps[3].artifacts[0].cn &&
+                                    m->probedArtifact.global == m->catalog.apps[3].artifacts[0].global,
+                                "Settings did not probe selected app artifact");
+                    }
+                    require(!w.findChild<QMessageBox*>(), "Settings probe prompted for install");
+                    geometry(w);
+                };
+                checkSettingsProbe(2, Region::Global, 1);
+                checkSettingsProbe(1, Region::China, 2);
+                shot(w, evidence + "/" + suffix + "-settings-probe.png");
+                auto* language = w.findChild<QComboBox*>("language");
+                language->setCurrentIndex(zh ? 0 : 1);
+                settle();
+                require(w.findChild<QComboBox*>("region")->currentIndex() == 1, "Language changed region");
+                language = w.findChild<QComboBox*>("language");
+                language->setCurrentIndex(zh ? 1 : 0);
+                settle();
+                shot(w, evidence + "/" + suffix + "-settings.png");
+                click(w, "discover");
+                click(w, "details_vlc");
+                geometry(w);
+                click(w, "probe");
+                until(
+                    [&] {
+                        auto* l = w.findChild<QLabel*>("probe_results");
+                        return l && l->text().contains("https://global.example.test/recipes/vlc.nix");
+                    },
+                    "Detail probe not displayed");
+                {
+                    std::lock_guard l(m->mutex);
+                    require(m->probes == 3 && m->probeRegion == Region::China &&
+                                m->probedArtifact.global == m->catalog.apps[0].artifacts[0].global,
+                            "Detail did not reuse probe service");
+                }
+                shot(w, evidence + "/" + suffix + "-detail.png");
+                click(w, "back");
+                click(w, "install_alacritty");
+                require(!w.findChild<QDialog*>(), "Primary install prompted without license consent");
+                until(
+                    [&] {
+                        std::lock_guard l(m->mutex);
+                        return m->installs == 1;
+                    },
+                    "Install not called");
+                {
+                    std::lock_guard l(m->mutex);
+                    require(m->chosen == Region::China, "Selected region not used");
+                }
+                until([&] { return w.findChild<QPushButton*>("cancel_alacritty"); }, "Progress missing");
+                click(w, "cancel_alacritty");
+                until([&] { return w.findChild<QPushButton*>("install_alacritty"); },
+                      "Retry after cancellation missing");
+                {
+                    std::lock_guard l(m->mutex);
+                    m->installError = "Insufficient disk space: need 1234567 more bytes (1.18 MiB)";
+                }
+                click(w, "install_alacritty");
+                until([&] { return w.findChild<QMessageBox*>(); }, "Disk deficit dialog missing");
+                auto* disk = w.findChild<QMessageBox*>();
+                require(disk->text().contains(zh ? "还需释放 1,234,567 字节" : "Free 1,234,567 more bytes"),
+                        "Disk deficit dialog lost exact bytes");
+                require(disk->button(QMessageBox::Ok)->text() == (zh ? "确定" : "OK"),
+                        "Disk dialog button not localized");
+                geometry(*disk);
+                shot(*disk, evidence + "/" + suffix + "-disk-deficit.png");
+                QPushButton* details = nullptr;
+                for (auto* b : disk->findChildren<QPushButton*>())
+                    if (b->text() == (zh ? "显示详情…" : "Show details…"))
+                        details = b;
+                require(details, "Localized details action missing");
+                details->click();
+                settle();
+                geometry(*disk);
+                require(details->text() == (zh ? "隐藏详情…" : "Hide details…"),
+                        "Expanded details action not localized");
+                require(disk->findChild<QTextEdit*>()->isVisible(), "Technical diagnostics unavailable");
+                disk->accept();
+                settle();
+                {
+                    std::lock_guard l(m->mutex);
+                    m->failCatalog = true;
+                }
+                click(w, "settings");
+                click(w, "reload_catalog");
+                until(
+                    [&] {
+                        return w.findChild<QLabel*>("catalog_status")
+                            ->text()
+                            .contains(zh ? "暂不可用" : "unavailable");
+                    },
+                    "Catalog error missing");
+                geometry(w);
+                shot(w, evidence + "/" + suffix + "-catalog-error.png");
+                click(w, "myapps");
+                require(button(w, "open_vlc")->isEnabled(), "Catalog failure blocked installed app");
+                {
+                    std::lock_guard l(m->mutex);
+                    m->installed.clear();
+                    m->tasks.clear();
+                }
+                until([&] { return w.findChild<QPushButton*>("explore"); }, "Empty library missing");
+                geometry(w);
+                shot(w, evidence + "/" + suffix + "-empty-library.png");
+                StoreWindow reopened(api);
+                reopened.show();
+                click(reopened, "settings");
+                require(reopened.findChild<QComboBox*>("language")->currentIndex() == (zh ? 1 : 0),
+                        "Language was not persisted");
+                require(reopened.findChild<QComboBox*>("region")->currentIndex() == 1,
+                        "Region was not persisted");
+            }
+        std::cout << "UI: languages, font scales, narrow layout, populated library, actions, probes, "
+                     "preferences and catalog failures passed\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "UI failure: " << e.what() << '\n';
+        return 1;
+    }
+}

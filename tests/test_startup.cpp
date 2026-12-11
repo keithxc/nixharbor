@@ -1,0 +1,101 @@
+// Exercise the default services, signature and real Qt event loop together.
+#include "ui/store_window.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFrame>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRegularExpression>
+
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QThread>
+#include <iostream>
+#include <sys/stat.h>
+#include <stdexcept>
+
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+template <class Condition> void awaitUi(Condition ready) {
+    QElapsedTimer elapsed;
+    elapsed.start();
+    do {
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+        if (ready())
+            return;
+        QThread::msleep(10);
+    } while (elapsed.elapsed() < 8000);
+    throw std::runtime_error("Timed out waiting for the signed catalog in the store window");
+}
+
+void checkLanguage(const QString& language, const QString& preferences, const QDir& evidence) {
+    QSettings settings(preferences, QSettings::IniFormat);
+    settings.setValue("language", language);
+    settings.sync();
+    require(settings.status() == QSettings::NoError, "Cannot select test language");
+
+    nh::ui::StoreWindow window;
+    window.resize(1100, 860);
+    window.show();
+    auto visibleCard = [&](const QString& id) {
+        const auto cards = window.findChildren<QFrame*>("app_" + id);
+        for (auto* card : cards)
+            if (card->isVisible())
+                return true;
+        return false;
+    };
+    awaitUi([&] { return visibleCard("vlc") && visibleCard("qq") && visibleCard("wechat"); });
+    auto* discover = window.findChild<QPushButton*>("discover");
+    require(discover && (language == "en" ? discover->text() == "Discover"
+                                          : discover->text().contains(QRegularExpression("[\\p{Han}]"))),
+            "Discover language did not change");
+    require(window.grab().save(evidence.filePath("store-" + language + ".png")),
+            "Could not save the production storefront screenshot");
+    const auto search = window.findChild<QLineEdit*>("search");
+    require(search, "Search field missing");
+    search->setText(language == "en" ? QStringLiteral("微信") : QStringLiteral("WeChat"));
+    awaitUi([&] { return visibleCard("wechat") && !visibleCard("qq") && !visibleCard("vlc"); });
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        ::umask(0002); // A shared group umask must still produce private store state.
+        const auto testRoot = qEnvironmentVariable("MYGIT_TESTS_DIR");
+        require(!testRoot.isEmpty(), "MYGIT_TESTS_DIR is required");
+        QTemporaryDir home(testRoot + "/startup-XXXXXX");
+        require(home.isValid(), "Could not create isolated test home");
+        qputenv("HOME", home.path().toUtf8());
+        qputenv("CFFIXED_USER_HOME", home.path().toUtf8());
+        for (const auto name : {"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"})
+            qputenv(name, (home.path() + "/" + name).toUtf8());
+        QApplication application(argc, argv);
+        application.setOrganizationName("NixHarbor");
+        application.setApplicationName("NixHarbor");
+        for (auto kind : {QStandardPaths::AppConfigLocation, QStandardPaths::AppLocalDataLocation,
+                          QStandardPaths::CacheLocation}) {
+            const auto path = QStandardPaths::writableLocation(kind);
+            require(path.startsWith(home.path() + '/'), "Qt storage escaped the test home");
+        }
+        const auto prefs = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        require(QDir().mkpath(prefs), "Could not create isolated preferences");
+        const auto destination = qEnvironmentVariable("MYGIT_EVIDENCE_DIR");
+        require(!destination.isEmpty(), "MYGIT_EVIDENCE_DIR is required");
+        QDir images(destination + "/screenshots");
+        require(images.mkpath("."), "Could not create evidence directory");
+        for (const auto lang : {"en", "zh_CN"})
+            checkLanguage(lang, prefs + "/preferences.ini", images);
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
