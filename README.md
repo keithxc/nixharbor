@@ -9,7 +9,7 @@ NixHarbor is a native graphical app store prototype for NixOS. Search for an app
 Use a C++20 compiler, CMake, Qt 6 Widgets, OpenSSL, libcurl and nlohmann/json. The core library has no Qt dependency. On mm4 and pk4, resolve the checkout's external build paths first. Run the following commands from the project directory.
 
 ```sh
-build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w9 --shell) || exit 1
+build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w10 --shell) || exit 1
 eval "$build_paths"
 mkdir -p "$MYGIT_WORK_DIR" "$MYGIT_TESTS_DIR/tmp" "$MYGIT_CACHE_DIR" "$MYGIT_EVIDENCE_DIR/screenshots"
 export TMPDIR="$MYGIT_TESTS_DIR/tmp"
@@ -47,6 +47,23 @@ The signed catalog covers `x86_64-linux` and `aarch64-linux`. For WeChat, the re
 
 Each successful installation gets its own Nix GC root. The store publishes the per-user launcher and `installed.json` through a recoverable transaction. Uninstall keeps personal data by default. The optional cleanup removes the known configuration and cache directories for that app.
 
+## Linux packaging and catalog checks
+
+The Linux flake installs the Qt storefront, bilingual desktop entry, scalable hicolor icon and AppStream metadata. The package build runs `desktop-file-validate` and the AppStream validator against the installed files. The screenshot references have matching PNGs in [docs/screenshots](docs/screenshots/). Public screenshot availability still requires publication.
+
+To reproduce the catalog audit, use Python 3.9 or newer with `jsonschema` 4.18 or newer. The first command verifies the signed catalog with the embedded public key and checks its schema, six applications, twelve artifacts and provenance. The full evaluation also needs Nix, access to the pinned Nixpkgs tree and the two original vendor files named `wechat-x86_64.deb` and `wechat-aarch64.deb` in `$vendor_dir`. For a relocated store, pass its physical tree path with `--pinned-tree-dir`.
+
+```sh
+tool="$MYGIT_WORK_DIR/cmake.noindex/nixharbor-catalog-tool"
+python3 tools/catalog-audit.py --catalog-tool "$tool"
+python3 tools/catalog-audit.py --catalog-tool "$tool" --eval --vendor-dir "$vendor_dir"
+ctest --test-dir "$MYGIT_WORK_DIR/cmake.noindex" -V -R '^test_(catalog|mirror|ui)$'
+```
+
+`test_catalog` exercises signature and rollback rejection with isolated persistent state. `test_ui` opens both publisher consent dialogs. `test_mirror` times regional fallback over loopback HTTP and verifies retry delays, exact-byte resume and cancellation during a shared download. It prints the timing for each scenario.
+
 ## Phase 1 acceptance
+
+Wave 10B verified all 12 catalog recipes against the pinned Nixpkgs on pk4. Native Release and ASan/UBSan each passed all eight CTest cases on both mm4 and pk4. The packaged Linux storefront loaded the six signed catalog v3 entries in English and Simplified Chinese with both light and dark appearance.
 
 The release remains a prototype. Acceptance on a clean x86_64 KDE desktop includes launching the apps after reboot, opening a local video from the file manager, and logging in to WeChat and QQ to send Chinese text and a file. The network acceptance plan calls for cold installs and updates on two mainland ISPs and one overseas connection.
