@@ -1,9 +1,38 @@
-# 栖港 · NixHarbor
+# 栖港 · NixHarbor 0.1.0
 
-栖港希望让全球第一次接触 NixOS 的人也能用图形界面管理电脑。第一步是一家软件商店：搜到应用，点一下“安装”，完成后直接“打开”。首批计划适配微信、QQ 和 VLC，优先验证中国大陆网络上的下载与更新，同时提供全球下载来源。
+NixHarbor is a native graphical app store prototype for NixOS. Search for an app in English or 简体中文, choose a download region independently of the interface language, and manage installations for the current user. The catalog includes VLC, WeChat (微信), QQ, GIMP, Inkscape and Alacritty.
 
-项目目前处于规划阶段。中英文界面、软件商店、桌面设置、系统更新与恢复的交付顺序，以及每一阶段的验收方法，见[中文产品计划书](docs/PRODUCT_PLAN.zh-CN.md)。
+栖港提供中英文搜索、按类别浏览和当前用户的应用管理。在设置中可以单独选择界面语言和下载来源。应用目录附带签名，下载内容按目录记录的字节数和 SHA-256 校验。产品计划和实机验收标准见[中文产品计划书](docs/PRODUCT_PLAN.zh-CN.md)。
 
-## English
+## Build and test
 
-NixHarbor aims to make NixOS accessible to first-time desktop users worldwide. The first milestone is a graphical app store where users can find, install and open an app. WeChat, QQ and VLC are the first planned apps. The project will test downloads and updates on mainland Chinese networks as well as a global delivery path. Graphical system settings, updates and recovery will follow. The project is currently in planning.
+Use a C++20 compiler, CMake, Qt 6 Widgets, OpenSSL, libcurl and nlohmann/json. The core library has no Qt dependency. On mm4 and pk4, resolve the checkout's external build paths first. Run the following commands from the project directory.
+
+```sh
+build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w8 --shell) || exit 1
+eval "$build_paths"
+mkdir -p "$MYGIT_WORK_DIR" "$MYGIT_TESTS_DIR/tmp" "$MYGIT_CACHE_DIR" "$MYGIT_EVIDENCE_DIR/screenshots"
+export TMPDIR="$MYGIT_TESTS_DIR/tmp"
+export CLANG_MODULE_CACHE_PATH="$MYGIT_CACHE_DIR/clang"
+cmake -S . -B "$MYGIT_WORK_DIR/cmake.noindex" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$MYGIT_WORK_DIR/cmake.noindex" --parallel
+ctest --test-dir "$MYGIT_WORK_DIR/cmake.noindex" --output-on-failure
+```
+
+The native app targets NixOS Linux. macOS supports browsing, interface development and offscreen tests. The Linux install workflow requires Nix with flakes and the new command interface. The tests exercise transfer failures on loopback and install transactions in an isolated user environment.
+
+Run the native executable from the build directory:
+
+```sh
+"$MYGIT_WORK_DIR/cmake.noindex/nixharbor"
+```
+
+## Catalog and storage
+
+The signed catalog covers `x86_64-linux` and `aarch64-linux`. For WeChat, the recorded size and digest cover the complete Tencent deb. For the other five entries they cover the package expression from a pinned Nixpkgs tree. Nix checks its own packages and dependencies during realization. The download-space check and mirror speed test apply to the payload listed in the catalog. Nix store growth and build scratch can require additional space. See the [catalog provenance](catalog/README.zh-CN.md) and [built-in recipes](recipes/README.zh-CN.md).
+
+Each successful installation gets its own Nix GC root. The store publishes the per-user launcher and `installed.json` through a recoverable transaction. Uninstall keeps personal data by default. The optional cleanup removes the known configuration and cache directories for that app.
+
+## Phase 1 acceptance
+
+The release remains a prototype. Acceptance on a clean x86_64 KDE desktop includes launching the apps after reboot, opening a local video from the file manager, and logging in to WeChat and QQ to send Chinese text and a file. The network acceptance plan calls for cold installs and updates on two mainland ISPs and one overseas connection.

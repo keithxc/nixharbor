@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=NixHarbor
+Name[zh_CN]=栖港
+GenericName=Application Store
+GenericName[zh_CN]=软件商店
+Comment=Find and manage desktop applications
+Comment[zh_CN]=查找和管理桌面应用
+Exec=nixharbor
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;
+StartupNotify=true
