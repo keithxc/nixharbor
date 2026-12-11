@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: ${{ matrix.os }} / ${{ matrix.build_type }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        build_type: [Release, Debug]
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC: clang
+      CXX: clang++
+      QT_QPA_PLATFORM: offscreen
+      ASAN_OPTIONS: halt_on_error=1:abort_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      no_proxy: localhost,127.0.0.1,::1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Linux dependencies and fonts
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build qt6-base-dev qt6-qpa-plugins \
+            libssl-dev libcurl4-openssl-dev nlohmann-json3-dev \
+            fontconfig fonts-dejavu-core fonts-noto-cjk python3
+          fc-cache -f
+          test -n "$(fc-list :lang=en family)"
+          test -n "$(fc-list :lang=zh-cn family)"
+
+      - name: Install macOS dependencies and fonts
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew install cmake ninja qt openssl@3 curl nlohmann-json
+          # CoreText supplies system English and Chinese fonts on the macOS runner.
+          {
+            echo "CMAKE_PREFIX_PATH=$(brew --prefix qt):$(brew --prefix openssl@3):$(brew --prefix curl):$(brew --prefix nlohmann-json)"
+            echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)"
+          } >> "$GITHUB_ENV"
+
+      - name: Set isolated output paths
+        run: |
+          # GitHub runners do not have the private mygit workspace resolver.
+          root="$RUNNER_TEMP/nixharbor"
+          mkdir -p "$root/work/tmp" "$root/tests" "$root/evidence" "$root/cache"
+          {
+            echo "BUILD_DIR=$root/work/cmake.noindex"
+            echo "MYGIT_TESTS_DIR=$root/tests"
+            echo "MYGIT_EVIDENCE_DIR=$root/evidence"
+            echo "TMPDIR=$root/work/tmp"
+            echo "CLANG_MODULE_CACHE_PATH=$root/cache/clang"
+          } >> "$GITHUB_ENV"
+
+      - name: Configure native Qt6 build
+        env:
+          BUILD_TYPE: ${{ matrix.build_type }}
+        run: |
+          sanitizers=OFF
+          if [[ "$BUILD_TYPE" == Debug ]]; then
+            sanitizers=ON
+          fi
+          cmake -S . -B "$BUILD_DIR" -G Ninja \
+            -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+            -DBUILD_TESTING=ON -DNIXHARBOR_BUILD_UI=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DMYGIT_TESTS_DIR="$MYGIT_TESTS_DIR" \
+            -DMYGIT_EVIDENCE_DIR="$MYGIT_EVIDENCE_DIR" \
+            -DNIXHARBOR_SANITIZERS="$sanitizers"
+
+      - name: Build
+        run: cmake --build "$BUILD_DIR" --parallel 2
+
+      - name: Run full CTest suite
+        run: ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error --parallel 2
+
+  nix:
+    name: ${{ matrix.os }} / Nix flake check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Build and run all flake checks
+        run: nix flake check --print-build-logs --no-update-lock-file
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Lint workflow
+        run: |
+          docker run --rm -i rhysd/actionlint:1.7.12 -color - < .github/workflows/ci.yml
