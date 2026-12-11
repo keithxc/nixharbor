@@ -129,8 +129,8 @@ std::shared_ptr<Model> model() {
     std::vector<std::string> publishers{"VideoLAN",     "Tencent",          "Tencent",
                                         "GIMP Project", "Inkscape Project", "Alacritty Project"};
     std::vector<std::string> versions{"3.0.24", "4.1.13.29", "3.2.35-2026-11-03", "3.2.8", "1.4.4", "0.17.0"};
-    std::vector<std::string> licenses{"LGPL-2.1-or-later", "Proprietary",      "Proprietary",
-                                      "GPL-3.0-or-later",  "GPL-3.0-or-later", "Apache-2.0"};
+    std::vector<std::string> licenses{"GPL-2.0-or-later", "Proprietary",      "Proprietary",
+                                      "GPL-3.0-or-later", "GPL-3.0-or-later", "Apache-2.0"};
     std::vector<std::uint64_t> sizes{7459, 1576, 2279, 9075, 5243, 4854};
     for (size_t n = 0; n < ids.size(); ++n) {
         App a;
@@ -354,9 +354,13 @@ int main(int argc, char** argv) {
                 click(w, "install_qq");
                 auto* consent = w.findChild<QMessageBox*>();
                 require(consent, "Publisher consent missing");
-                auto* terms = consent->findChild<QLabel*>("qt_msgbox_informativelabel");
-                require(terms && terms->text().contains("https://zc.qq.com/chs/agreement1_chs.html") &&
-                            terms->textInteractionFlags().testFlag(Qt::LinksAccessibleByKeyboard),
+                const auto labels = consent->findChildren<QLabel*>();
+                require(std::any_of(
+                            labels.begin(), labels.end(),
+                            [](const QLabel* label) {
+                                return label->text().contains("https://zc.qq.com/chs/agreement1_chs.html") &&
+                                       label->textInteractionFlags().testFlag(Qt::LinksAccessibleByKeyboard);
+                            }),
                         "Publisher agreement is not available");
                 geometry(*consent);
                 shot(*consent, evidence + "/" + suffix + "-consent.png");

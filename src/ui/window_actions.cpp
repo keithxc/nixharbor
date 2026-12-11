@@ -276,15 +276,11 @@ void StoreWindow::install(const App& app) {
         terms = QUrl("https://zc.qq.com/chs/agreement1_chs.html");
     if (!terms.isEmpty()) {
         const auto linkText = tr("Read publisher terms", "阅读发布者条款");
-        box->setInformativeText(linkText);
-        if (auto* link = box->findChild<QLabel*>("qt_msgbox_informativelabel")) {
-            link->setTextFormat(Qt::RichText);
-            link->setText(
-                QStringLiteral("<a href=\"%1\">%2</a>").arg(terms.toString().toHtmlEscaped(), linkText));
-            link->setTextInteractionFlags(Qt::TextBrowserInteraction);
-            link->setOpenExternalLinks(false);
-            connect(link, &QLabel::linkActivated, box, [terms] { QDesktopServices::openUrl(terms); });
-        }
+        box->setTextFormat(Qt::RichText);
+        box->setTextInteractionFlags(Qt::TextBrowserInteraction);
+        box->setText(
+            box->text().toHtmlEscaped().replace("\n", "<br>") +
+            QStringLiteral("<br><br><a href=\"%1\">%2</a>").arg(terms.toString().toHtmlEscaped(), linkText));
     }
     auto* accept = box->addButton(tr("Agree and install", "同意并安装"), QMessageBox::AcceptRole);
     box->addButton(tr("Cancel", "取消"), QMessageBox::RejectRole);
@@ -294,6 +290,16 @@ void StoreWindow::install(const App& app) {
             proceed();
     });
     box->open();
+    if (!terms.isEmpty()) {
+        // Polishing the native message box applies the platform's default link flags.
+        for (auto* label : box->findChildren<QLabel*>()) {
+            if (label->text() != box->text())
+                continue;
+            label->setTextInteractionFlags(Qt::TextBrowserInteraction);
+            label->setOpenExternalLinks(false);
+            connect(label, &QLabel::linkActivated, box, [terms] { QDesktopServices::openUrl(terms); });
+        }
+    }
 }
 void StoreWindow::remove(const std::string& id, bool clearSettings) {
     if (clearSettings) {
