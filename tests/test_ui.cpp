@@ -12,6 +12,7 @@
 #include <QProgressBar>
 #include <QFontMetricsF>
 #include <QSettings>
+#include <QScrollArea>
 #include <QStandardPaths>
 #include <QThread>
 #include <QTimer>
@@ -146,12 +147,17 @@ std::shared_ptr<Model> model() {
         a.redistribution = a.requiresConsent ? "Publisher terms apply."
                                              : "Application remains subject to its upstream license.";
         a.aliases = {en[n], zh[n]};
+        // A full revision-pinned URL must fit the narrowest settings viewport.
+        const std::string global = a.appId == "gimp"
+                                       ? std::string("https://raw.githubusercontent.com/NixOS/nixpkgs/") +
+                                             NH_NIXPKGS_REV + "/pkgs/applications/graphics/gimp/default.nix"
+                                       : "https://global.example.test/recipes/" + a.appId + ".nix";
         a.artifacts.push_back({hostArch(),
                                "nixpkgs-attr",
                                "",
                                sizes[n],
                                {"https://cn.example.test/recipes/" + a.appId + ".nix"},
-                               {"https://global.example.test/recipes/" + a.appId + ".nix"}});
+                               {global}});
         m->catalog.apps.push_back(a);
     }
     m->installed = {{"vlc", "3.0.23"}, {"gimp", "3.2.8"}, {"retired-app", "2.0.0"}};
@@ -162,6 +168,10 @@ std::shared_ptr<Model> model() {
 }
 void geometry(QWidget& w, bool widths = true) {
     settle(60); // Let queued task updates and Qt layout requests reach a stable frame.
+    for (auto* area : w.findChildren<QScrollArea*>())
+        if (area->isVisibleTo(&w) && area->widget())
+            require(area->widget()->width() <= area->viewport()->width(),
+                    "Store content overflows the viewport horizontally");
     for (auto* b : w.findChildren<QPushButton*>())
         if (b->isVisibleTo(&w)) {
             require(b->width() >= b->fontMetrics().horizontalAdvance(b->text()) + 16,
@@ -185,6 +195,10 @@ void geometry(QWidget& w, bool widths = true) {
         if (!parent->layout())
             continue;
         auto kids = parent->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
+        for (auto* child : kids)
+            if (child->isVisibleTo(&w) && !child->isWindow() && parent->layout()->indexOf(child) >= 0)
+                require(parent->rect().contains(child->geometry()),
+                        "Control outside layout: " + child->objectName().toStdString());
         for (int i = 0; i < kids.size(); ++i)
             for (int j = i + 1; j < kids.size(); ++j)
                 if (kids[i]->isVisibleTo(&w) && kids[j]->isVisibleTo(&w))
@@ -521,7 +535,8 @@ int main(int argc, char** argv) {
                         },
                         "Direct Settings probe not displayed");
                     const auto result = w.findChild<QLabel*>("probe_results")->text();
-                    require(result.contains("https://global.example.test/recipes/gimp.nix") &&
+                    require(result.contains(
+                                QString::fromStdString(m->catalog.apps[3].artifacts[0].global.front())) &&
                                 result.contains("https://cn.example.test/recipes/gimp.nix"),
                             "Full actual probe URLs missing");
                     require(result.contains(zh ? "可连接 · 42 毫秒 · 2.0 MB/秒"
