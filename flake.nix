@@ -6,7 +6,8 @@
 
   outputs = { self, nixpkgs }:
     let
-      systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin" ];
+      # The pinned Nixpkgs provides Darwin stdenv on Apple Silicon.
+      systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
       version = nixpkgs.lib.removeSuffix "\n" (builtins.readFile ./VERSION);
     in {
