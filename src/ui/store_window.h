@@ -1,5 +1,6 @@
 #pragma once
 #include "../core/store.h"
+#include "appearance.h"
 #include <QMainWindow>
 #include <functional>
 #include <memory>
@@ -57,6 +58,7 @@ class StoreWindow : public QMainWindow {
     bool zh_{}, loading_{}, polling_{}, catalogValid_{}, probing_{};
     QString detailId_, probeAppId_, preferencesFile_;
     Region region_{Region::Auto};
+    Appearance appearance_{Appearance::Auto};
     QString page_{"discover"}, category_, query_, catalogError_, notice_;
     QWidget* root_{};
     QVBoxLayout* body_{};

@@ -249,27 +249,12 @@ class ControlSizing : public QObject {
     QWidget* owner_;
 };
 } // namespace
-void applyTheme(QWidget* w) {
-    qApp->installEventFilter(new ControlSizing(w));
-    w->setStyleSheet(R"(
-QWidget { color: #253d38; background: #f6f5ef; }
-QLabel { background: transparent; }
-QLabel[role="title"], QLabel[role="heading"] { font-weight: 600; }
-QLabel[role="muted"] { color: #65736c; }
-QLabel[role="error"] { color: #a14432; }
-QFrame[role="card"] { background: #fffef9; border: 1px solid #dce1d6; border-radius: 14px; }
-QPushButton { background: #e7ebe2; border: 1px solid transparent; border-radius: 8px; padding: 9px 16px; font-weight: 600; }
-QPushButton:hover { background: #d7e3d4; }
-QPushButton:focus, QComboBox:focus, QLineEdit:focus { border: 2px solid #6d9180; }
-QPushButton[primary="true"] { background: #315f50; color: #fffef7; }
-QPushButton:checked { background: #315f50; color: #fffef7; }
-QPushButton:disabled { color: #89938b; background: #eceee7; }
-QLineEdit, QComboBox { background: #fffef9; border: 1px solid #cbd5c9; border-radius: 8px; padding: 10px; }
-QComboBox QAbstractItemView { background: #fffef9; selection-background-color: #d7e3d4; }
-QScrollArea { border: none; }
-QProgressBar { border: none; background: #e5e9df; border-radius: 4px; min-height: 8px; text-align: center; }
-QProgressBar::chunk { background: #608770; border-radius: 4px; }
-)");
+void applyTheme(QWidget* w, Appearance appearance) {
+    if (!w->property("controlSizingInstalled").toBool()) {
+        qApp->installEventFilter(new ControlSizing(w));
+        w->setProperty("controlSizingInstalled", true);
+    }
+    setAppearance(w, appearance);
 }
 void localizeMessageBox(QMessageBox* box, bool zh) {
     for (auto type : {QMessageBox::Ok, QMessageBox::Cancel, QMessageBox::Yes, QMessageBox::No}) {

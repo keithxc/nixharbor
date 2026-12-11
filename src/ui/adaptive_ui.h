@@ -1,4 +1,5 @@
 #pragma once
+#include "appearance.h"
 #include <QWidget>
 #include <QIcon>
 #include <QLayout>
@@ -49,6 +50,6 @@ class AdaptivePanel : public QWidget {
     QList<QWidget*> items_;
     int columns_{};
 };
-void applyTheme(QWidget*);
+void applyTheme(QWidget*, Appearance = Appearance::Auto);
 void localizeMessageBox(QMessageBox*, bool zh);
 } // namespace nh::ui

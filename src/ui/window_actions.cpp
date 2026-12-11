@@ -34,6 +34,21 @@ QString cleanupName(const std::string& id) {
 } // namespace
 void StoreWindow::settings() {
     body_->addWidget(text(tr("Settings", "设置"), "title"));
+    body_->addWidget(text(tr("Appearance", "外观"), "heading"));
+    auto* appearance = new QComboBox;
+    appearance->setObjectName("appearance");
+    appearance->setAccessibleName(tr("Appearance", "外观"));
+    appearance->addItems(
+        {tr("Automatic · Follow system", "自动 · 跟随系统"), tr("Light", "浅色"), tr("Dark", "深色")});
+    appearance->setCurrentIndex(static_cast<int>(appearance_));
+    body_->addWidget(appearance);
+    connect(appearance, &QComboBox::currentIndexChanged, this, [this](int index) {
+        appearance_ = static_cast<Appearance>(index);
+        savePreference("appearance", appearanceName(appearance_));
+        applyTheme(this, appearance_);
+    });
+    body_->addWidget(text(
+        tr("Automatic updates when your system appearance changes.", "自动模式会随系统外观变化。"), "muted"));
     body_->addWidget(text(tr("Interface language", "界面语言"), "heading"));
     auto* lang = new QComboBox;
     lang->setObjectName("language");

@@ -118,9 +118,10 @@ StoreWindow::StoreWindow(Services services, QWidget* parent)
     zh_ = prefs.value("language", QLocale::system().language() == QLocale::Chinese ? "zh_CN" : "en")
               .toString() == "zh_CN";
     region_ = static_cast<Region>(std::clamp(prefs.value("region", 0).toInt(), 0, 2));
+    appearance_ = appearanceFromName(prefs.value("appearance", "auto").toString());
     resize(1120, 850);
     setMinimumSize(640, 540);
-    applyTheme(this);
+    applyTheme(this, appearance_);
     build();
     load();
     timer_ = new QTimer(this);

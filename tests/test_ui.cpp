@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <QTextEdit>
 #include <QVBoxLayout>
+#include "ui_appearance_audit.h"
 #include <filesystem>
 #include <iostream>
 #include <mutex>
@@ -167,6 +168,7 @@ std::shared_ptr<Model> model() {
     return m;
 }
 void geometry(QWidget& w, bool widths = true) {
+    auditAppearance(w);
     settle(60); // Let queued task updates and Qt layout requests reach a stable frame.
     for (auto* area : w.findChildren<QScrollArea*>())
         if (area->isVisibleTo(&w) && area->widget())
@@ -237,10 +239,10 @@ void geometry(QWidget& w, bool widths = true) {
 void shot(QWidget& w, const QString& path) {
     require(w.grab().save(path), "Screenshot failed");
 }
-void categoryReflow(bool zh) {
+void categoryReflow(bool zh, Appearance theme) {
     QWidget filters;
     auto* layout = new FlowLayout(&filters);
-    applyTheme(&filters);
+    applyTheme(&filters, theme);
     for (const auto& name : zh ? QStringList{"全部", "影音", "通讯", "图像", "工具"}
                                : QStringList{"All apps", "Media", "Communication", "Graphics", "Utilities"})
         layout->addWidget(new QPushButton(name));
@@ -281,16 +283,19 @@ int main(int argc, char** argv) {
         QFont base = app.font();
         if (base.pointSizeF() <= 0)
             base.setPointSizeF(12);
-        for (bool zh : {false, true})
+        auditSystemAppearance();
+        for (const auto [theme, zh] : {std::pair{Appearance::Light, false}, {Appearance::Light, true},
+                                     {Appearance::Dark, false}, {Appearance::Dark, true}})
             for (double scale : {1., 1.35}) {
                 QSettings prefs(config + "/preferences.ini", QSettings::IniFormat);
                 prefs.setValue("language", zh ? "zh_CN" : "en");
                 prefs.setValue("region", 2);
+                prefs.setValue("appearance", appearanceName(theme));
                 prefs.sync();
                 QFont f = base;
                 f.setPointSizeF(base.pointSizeF() * scale);
                 app.setFont(f);
-                categoryReflow(zh);
+                categoryReflow(zh, theme);
                 auto m = model();
                 auto api = services(m);
                 api.preferencesFile = (config + "/preferences.ini").toStdString();
@@ -315,7 +320,8 @@ int main(int argc, char** argv) {
                         "Missing running state");
                 require(button(w, "install_qq")->text() == (zh ? "重试" : "Retry"), "Missing retry state");
                 geometry(w);
-                auto suffix = QString(zh ? "zh_CN" : "en") + (scale == 1. ? "" : "-135");
+                auto suffix = appearanceName(theme) + "-" + QString(zh ? "zh_CN" : "en") +
+                              (scale == 1. ? "" : "-135");
                 shot(w, evidence + "/" + suffix + ".png");
                 w.resize(640, 760);
                 settle();
@@ -517,6 +523,23 @@ int main(int argc, char** argv) {
                 }
                 click(w, "settings");
                 geometry(w);
+                auto* appearance = w.findChild<QComboBox*>("appearance");
+                require(appearance && !appearance->accessibleName().isEmpty(),
+                        "Appearance selector unlabeled");
+                require(appearance->currentIndex() == static_cast<int>(theme), "Appearance lost");
+                appearance->setCurrentIndex(0);
+                settle();
+                require(QSettings(config + "/preferences.ini", QSettings::IniFormat)
+                                .value("appearance")
+                                .toString() == "auto",
+                        "Automatic was not persisted");
+                appearance->setCurrentIndex(theme == Appearance::Light ? 2 : 1);
+                settle();
+                require(w.property("resolvedAppearance").toString() ==
+                            (theme == Appearance::Light ? "dark" : "light"),
+                        "Appearance did not update live");
+                appearance->setCurrentIndex(static_cast<int>(theme));
+                settle();
                 auto* region = w.findChild<QComboBox*>("region");
                 require(region->currentIndex() == 2, "Region lost");
                 auto* probeApp = w.findChild<QComboBox*>("probe_app");
@@ -661,10 +684,13 @@ int main(int argc, char** argv) {
                 click(reopened, "settings");
                 require(reopened.findChild<QComboBox*>("language")->currentIndex() == (zh ? 1 : 0),
                         "Language was not persisted");
+                require(reopened.findChild<QComboBox*>("appearance")->currentIndex() == static_cast<int>(theme),
+                        "Appearance was not persisted");
                 require(reopened.findChild<QComboBox*>("region")->currentIndex() == 1,
                         "Region was not persisted");
             }
-        std::cout << "UI: languages, font scales, narrow layout, populated library, actions, probes, "
+        std::cout << "UI: Light/Dark, system changes, contrast, languages, scales, narrow layout, "
+                     "library, actions, probes, "
                      "preferences and catalog failures passed\n";
         return 0;
     } catch (const std::exception& e) {

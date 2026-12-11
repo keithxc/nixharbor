@@ -2,6 +2,7 @@
 #include "ui/store_window.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFrame>
@@ -36,9 +37,11 @@ template <class Condition> void awaitUi(Condition ready) {
     throw std::runtime_error("Timed out waiting for the signed catalog in the store window");
 }
 
-void checkLanguage(const QString& language, const QString& preferences, const QDir& evidence) {
+void checkLanguage(const QString& language, const QString& appearance, const QString& preferences,
+                   const QDir& evidence) {
     QSettings settings(preferences, QSettings::IniFormat);
     settings.setValue("language", language);
+    settings.setValue("appearance", appearance);
     settings.sync();
     require(settings.status() == QSettings::NoError, "Cannot select test language");
 
@@ -57,8 +60,24 @@ void checkLanguage(const QString& language, const QString& preferences, const QD
     require(discover && (language == "en" ? discover->text() == "Discover"
                                           : discover->text().contains(QRegularExpression("[\\p{Han}]"))),
             "Discover language did not change");
-    require(window.grab().save(evidence.filePath("store-" + language + ".png")),
+    const auto suffix = (appearance == "dark" ? QString("dark-") : QString()) + language;
+    require(window.grab().save(evidence.filePath("store-" + suffix + ".png")),
             "Could not save the production storefront screenshot");
+    if (appearance == "dark" && language == "en") {
+        window.findChild<QPushButton*>("details_vlc")->click();
+        awaitUi([&] { return window.findChild<QPushButton*>("back"); });
+        require(window.grab().save(evidence.filePath("detail-dark-en.png")), "Could not save clean detail");
+        window.findChild<QPushButton*>("back")->click();
+        awaitUi([&] { return visibleCard("wechat"); });
+    }
+    if (appearance == "dark" && language == "zh_CN") {
+        window.findChild<QPushButton*>("settings")->click();
+        awaitUi([&] { return window.findChild<QComboBox*>("appearance"); });
+        require(window.grab().save(evidence.filePath("settings-dark-zh_CN.png")),
+                "Could not save clean settings");
+        window.findChild<QPushButton*>("discover")->click();
+        awaitUi([&] { return visibleCard("wechat"); });
+    }
     const auto search = window.findChild<QLineEdit*>("search");
     require(search, "Search field missing");
     search->setText(language == "en" ? QStringLiteral("微信") : QStringLiteral("WeChat"));
@@ -91,8 +110,9 @@ int main(int argc, char** argv) {
         require(!destination.isEmpty(), "MYGIT_EVIDENCE_DIR is required");
         QDir images(destination + "/screenshots");
         require(images.mkpath("."), "Could not create evidence directory");
-        for (const auto lang : {"en", "zh_CN"})
-            checkLanguage(lang, prefs + "/preferences.ini", images);
+        for (const auto appearance : {"light", "dark"})
+            for (const auto lang : {"en", "zh_CN"})
+                checkLanguage(lang, appearance, prefs + "/preferences.ini", images);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
