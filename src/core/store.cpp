@@ -1,0 +1,237 @@
+#include "store_internal.h"
+#include <fstream>
+#include <unistd.h>
+namespace nh {
+using namespace store_detail;
+Store::Impl::Impl(fs::path s, fs::path c)
+    : state(resolveDir(s)), cache(resolveDir(c)), menu(menuDir()), seam(hooks()) {
+    safeDir(state);
+    safeDir(cache);
+    safeDir(menu);
+    safeDir(state / "roots");
+    safeDir(state / "locks");
+    Lock guard(state / "store.lock");
+    recover(state, menu);
+    (void)manifest(state);
+}
+Store::Impl::~Impl() {
+    {
+        std::lock_guard guard(mutex);
+        for (auto& [id, job] : jobs)
+            job->stop.request_stop();
+    }
+    for (auto& worker : workers)
+        worker.wait();
+}
+void Store::Impl::status(const std::shared_ptr<Job>& job, TaskState s, const std::string& error) {
+    std::lock_guard guard(mutex);
+    job->task.state = s;
+    job->task.error = error;
+}
+void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
+    fs::path root;
+    bool committed = false;
+    const auto stop = job->stop.get_token();
+    try {
+        if (!seam.linuxPlatform)
+            throw std::runtime_error(
+                "Install is supported on Linux only / 仅支持 Linux 安装；macOS 可浏览目录");
+        auto audit = spec(app.appId);
+        if (app.version.empty() || app.version.size() > 128 ||
+            app.version.find_first_of(std::string("\r\n\0", 3)) != std::string::npos)
+            throw std::runtime_error("Invalid version");
+        auto arch = hostArch();
+        if (arch != "x86_64-linux" && arch != "aarch64-linux")
+            throw std::runtime_error("Unsupported Linux architecture");
+        const Artifact* artifact = artifactFor(app, arch);
+        if (!artifact)
+            throw std::runtime_error("No audited artifact for this architecture");
+        const auto& a = *artifact;
+        if (a.recipeType != "nixpkgs-attr" && a.recipeType != "verified-deb-wrap" &&
+            a.recipeType != "verified-appimage-wrap")
+            throw std::runtime_error("Unsupported recipe type");
+        if (a.recipeType != "nixpkgs-attr" && app.appId != "wechat" && app.appId != "qq")
+            throw std::runtime_error("Vendor wrapper is not audited for this application");
+        const auto rev = revision();
+        Lock appGuard(state / "locks" / (app.appId + ".lock"), stop);
+        {
+            Lock guard(state / "store.lock", stop);
+            recover(state, menu);
+            auto old = manifest(state);
+            if (old["apps"].contains(app.appId) && old["apps"][app.appId]["version"] == app.version) {
+                auto existing =
+                    fs::path(old["apps"][app.appId]["root"].get<std::string>()) / "bin" / audit.bin;
+                if (fs::is_regular_file(existing) && access(existing.c_str(), X_OK) == 0) {
+                    status(job, TaskState::Installed);
+                    return;
+                }
+            }
+        }
+        auto file = seam.fetch(a, region, cache, stop, [this, job](uint64_t done, uint64_t total) {
+            std::lock_guard guard(mutex);
+            job->task.done = done;
+            job->task.total = total;
+        });
+        verify(file, a);
+        if (stop.stop_requested())
+            throw std::runtime_error("Cancelled");
+        root = state / "roots" / (app.appId + "-" + nonce());
+        // No catalog values are interpreted as source code or executable names.
+        std::string nix = seam.nixExecutable();
+        if (!fs::path(nix).is_absolute() || nix.find('\0') != std::string::npos)
+            throw std::runtime_error("Invalid Nix executable");
+        std::vector<std::string> args{nix,
+                                      "--extra-experimental-features",
+                                      "nix-command flakes",
+                                      "build",
+                                      "--out-link",
+                                      root.string(),
+                                      "--file",
+                                      (recipeDir() / (a.recipeType + ".nix")).string(),
+                                      "--argstr",
+                                      "revision",
+                                      rev,
+                                      "--argstr",
+                                      "appId",
+                                      app.appId,
+                                      "--argstr",
+                                      "system",
+                                      arch,
+                                      "--argstr",
+                                      "sha256",
+                                      a.sha256,
+                                      "--argstr",
+                                      "source",
+                                      fs::absolute(file).string()};
+        if (region == Region::China) {
+            // Request the cache only for this invocation. The daemon still enforces its trust policy.
+            args.insert(args.end(), {"--option", "extra-substituters",
+                                     "https://mirrors.ustc.edu.cn/nix-channels/store?priority=20"});
+        }
+        seam.execute(args, stop, false);
+        if (stop.stop_requested())
+            throw std::runtime_error("Cancelled");
+        if (!fs::is_symlink(fs::symlink_status(root)) || !fs::is_directory(root))
+            throw std::runtime_error("Nix did not create the application gcroot");
+        auto executable = root / "bin" / audit.bin;
+        if (!fs::is_regular_file(executable) || access(executable.c_str(), X_OK))
+            throw std::runtime_error("Audited application launcher missing");
+        syncDir(root.parent_path());
+        Lock guard(state / "store.lock", stop);
+        recover(state, menu);
+        auto next = manifest(state);
+        next["apps"][app.appId] = {
+            {"version", app.version}, {"root", root.string()}, {"recipe", a.recipeType}};
+        auto desktop = desktopEntry(app.appId, root);
+        if (stop.stop_requested())
+            throw std::runtime_error("Cancelled");
+        transact(state, menu, next, app.appId, &desktop, seam);
+        committed = true;
+        status(job, TaskState::Installed);
+    } catch (const std::exception& e) {
+        if (!root.empty() && !committed) {
+            // A rename can succeed before directory fsync reports an error. Never
+            // delete a root referenced by the visible manifest in that case.
+            try {
+                Lock guard(state / "store.lock");
+                auto value = manifest(state);
+                committed =
+                    value["apps"].contains(app.appId) && value["apps"][app.appId]["root"] == root.string();
+                if (committed)
+                    recover(state, menu);
+            } catch (...) {
+                committed = true;
+            } // Ambiguous I/O: retain the gcroot.
+            if (!committed) {
+                std::error_code ec;
+                if (fs::is_symlink(fs::symlink_status(root, ec)))
+                    fs::remove(root, ec);
+            }
+        }
+        status(job, stop.stop_requested() ? TaskState::Cancelled : TaskState::Paused, e.what());
+    }
+}
+Store::Store(fs::path state, fs::path cache)
+    : impl(std::make_unique<Impl>(std::move(state), std::move(cache))) {}
+Store::~Store() = default;
+std::map<std::string, std::string> Store::installed() const {
+    Lock guard(impl->state / "store.lock");
+    recover(impl->state, impl->menu);
+    std::map<std::string, std::string> result;
+    auto value = manifest(impl->state);
+    for (auto& [id, entry] : value["apps"].items())
+        result[id] = entry.at("version").get<std::string>();
+    return result;
+}
+void Store::install(const App& app, Region region) {
+    std::lock_guard operation(impl->apiMutex);
+    std::lock_guard guard(impl->mutex);
+    auto found = impl->jobs.find(app.appId);
+    if (found != impl->jobs.end() && found->second->task.state == TaskState::Running)
+        return;
+    std::erase_if(impl->workers, [](const auto& worker) {
+        return worker.wait_for(std::chrono::seconds::zero()) == std::future_status::ready;
+    });
+    impl->workers.reserve(impl->workers.size() + 1);
+    auto job = std::make_shared<Impl::Job>();
+    job->task.state = TaskState::Running;
+    impl->jobs[app.appId] = job;
+    try {
+        impl->workers.push_back(std::async(
+            std::launch::async, [p = impl.get(), app, region, job] { p->work(app, region, job); }));
+    } catch (...) {
+        impl->jobs.erase(app.appId);
+        throw;
+    }
+}
+void Store::cancel(const std::string& id) {
+    std::lock_guard guard(impl->mutex);
+    auto found = impl->jobs.find(id);
+    if (found != impl->jobs.end() && found->second->task.state == TaskState::Running)
+        found->second->stop.request_stop();
+}
+std::map<std::string, Task> Store::tasks() const {
+    std::lock_guard guard(impl->mutex);
+    std::map<std::string, Task> result;
+    for (auto& [id, job] : impl->jobs)
+        result[id] = job->task;
+    return result;
+}
+void Store::open(const std::string& id) {
+    auto audit = spec(id);
+    if (!impl->seam.linuxPlatform)
+        throw std::runtime_error("Opening installed apps requires Linux / 仅支持 Linux");
+    Lock guard(impl->state / "store.lock");
+    recover(impl->state, impl->menu);
+    auto value = manifest(impl->state);
+    if (!value["apps"].contains(id))
+        throw std::runtime_error("Application is not installed");
+    fs::path bin = fs::path(value["apps"][id]["root"].get<std::string>()) / "bin" / audit.bin;
+    if (access(bin.c_str(), X_OK))
+        throw std::runtime_error("Installed launcher is unavailable");
+    impl->seam.execute({bin.string()}, {}, true);
+}
+void Store::uninstall(const std::string& id, bool clean) {
+    std::lock_guard operation(impl->apiMutex);
+    spec(id);
+    cancel(id);
+    Lock appGuard(impl->state / "locks" / (id + ".lock"));
+    Lock guard(impl->state / "store.lock");
+    recover(impl->state, impl->menu);
+    auto next = manifest(impl->state);
+    next["apps"].erase(id);
+    transact(impl->state, impl->menu, next, id, nullptr, impl->seam);
+    // Only app-specific gcroot symlinks created by this backend are unlinked.
+    for (const auto& item : fs::directory_iterator(impl->state / "roots")) {
+        if (item.path().filename().string().starts_with(id + "-") && item.is_symlink())
+            fs::remove(item.path());
+    }
+    syncDir(impl->state / "roots");
+    if (clean)
+        cleanPersonal(id);
+    {
+        std::lock_guard lock(impl->mutex);
+        impl->jobs.erase(id);
+    }
+}
+} // namespace nh
