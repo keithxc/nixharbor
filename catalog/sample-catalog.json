@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": 3,
+  "issuedAt": "2026-12-11T00:00:00Z",
+  "expiresAt": "2027-03-11T00:00:00Z",
+  "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+  "apps": [
+    {
+      "appId": "vlc",
+      "nameEn": "VLC",
+      "nameZh": "VLC 播放器",
+      "publisher": "VideoLAN",
+      "version": "3.0.24",
+      "category": "media",
+      "license": "GPL-2.0-or-later",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to its declared upstream license.",
+      "lastVerifiedDate": "2026-12-11",
+      "aliases": [
+        "视频",
+        "播放器",
+        "VideoLAN"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "693bbffa9094cf21f6bcab36e544a35019e64eb9786264d4ba449a9cc739b287",
+          "size": 7459,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/vl/vlc/package.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/vl/vlc/package.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "693bbffa9094cf21f6bcab36e544a35019e64eb9786264d4ba449a9cc739b287",
+          "size": 7459,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/vl/vlc/package.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/vl/vlc/package.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "wechat",
+      "nameEn": "WeChat",
+      "nameZh": "微信",
+      "publisher": "Tencent",
+      "version": "4.1.13.29",
+      "category": "communication",
+      "license": "Proprietary",
+      "redistribution": "Vendor-hosted proprietary deb; no NixHarbor binary redistribution permission asserted; publisher terms require consent.",
+      "lastVerifiedDate": "2026-12-11",
+      "aliases": [
+        "weixin",
+        "聊天"
+      ],
+      "requiresConsent": true,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "verified-deb-wrap",
+          "sha256": "d5b21c6e21186a58b2c2fd41712a4ef90f9452735931a6b8500e85c5b0913b0b",
+          "size": 231889724,
+          "cn": [
+            "https://dldir1.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb"
+          ],
+          "global": [
+            "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "verified-deb-wrap",
+          "sha256": "b9ee12ba417ff68840d57020ef7014abb23c7b4f4c00ce807672b100c90bc853",
+          "size": 211831284,
+          "cn": [
+            "https://dldir1.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb"
+          ],
+          "global": [
+            "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "qq",
+      "nameEn": "QQ",
+      "nameZh": "QQ",
+      "publisher": "Tencent",
+      "version": "3.2.35-2026-11-03",
+      "category": "communication",
+      "license": "Proprietary",
+      "redistribution": "Vendor-hosted proprietary binary via pinned Nixpkgs recipe; no NixHarbor binary redistribution permission asserted; publisher terms require consent.",
+      "lastVerifiedDate": "2026-12-11",
+      "aliases": [
+        "腾讯QQ",
+        "聊天"
+      ],
+      "requiresConsent": true,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "bccf703b8f9e9c94e44a84069a17275d480fc7e0c510502711b3813ffdabc471",
+          "size": 2279,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/qq/qq/package.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/qq/qq/package.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "bccf703b8f9e9c94e44a84069a17275d480fc7e0c510502711b3813ffdabc471",
+          "size": 2279,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/qq/qq/package.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/qq/qq/package.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "gimp",
+      "nameEn": "GIMP",
+      "nameZh": "GIMP 图像编辑器",
+      "publisher": "GIMP Project",
+      "version": "3.2.8",
+      "category": "graphics",
+      "license": "GPL-3.0-or-later",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to its declared upstream license.",
+      "lastVerifiedDate": "2026-12-11",
+      "aliases": [
+        "图像",
+        "图片",
+        "GNU Image Manipulation Program"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "d8cca35a2371f8e6e24ea495d9162a3c87c6c35eca44cd3c34bcacccb7dfa9cb",
+          "size": 9075,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/gimp/default.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/gimp/default.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "d8cca35a2371f8e6e24ea495d9162a3c87c6c35eca44cd3c34bcacccb7dfa9cb",
+          "size": 9075,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/gimp/default.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/gimp/default.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "inkscape",
+      "nameEn": "Inkscape",
+      "nameZh": "Inkscape 矢量绘图",
+      "publisher": "Inkscape Project",
+      "version": "1.4.4",
+      "category": "graphics",
+      "license": "GPL-3.0-or-later",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to its declared upstream license.",
+      "lastVerifiedDate": "2026-12-11",
+      "aliases": [
+        "矢量",
+        "SVG",
+        "绘图"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "ffb44f78cd0e48e91a34bcde067bff2a9efc9315572c6bd7c9d8e9ca784b3e1e",
+          "size": 5243,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/inkscape/default.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/inkscape/default.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "ffb44f78cd0e48e91a34bcde067bff2a9efc9315572c6bd7c9d8e9ca784b3e1e",
+          "size": 5243,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/inkscape/default.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/inkscape/default.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "alacritty",
+      "nameEn": "Alacritty",
+      "nameZh": "Alacritty 终端",
+      "publisher": "Alacritty Project",
+      "version": "0.17.0",
+      "category": "utilities",
+      "license": "Apache-2.0",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to its declared upstream license.",
+      "lastVerifiedDate": "2026-12-11",
+      "aliases": [
+        "terminal",
+        "终端"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "57bd1e2e85342f331873fb125a86e3250f12cb3417bf00f2aaeabde22d02d516",
+          "size": 4854,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "57bd1e2e85342f331873fb125a86e3250f12cb3417bf00f2aaeabde22d02d516",
+          "size": 4854,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix"
+          ]
+        }
+      ]
+    }
+  ]
+}

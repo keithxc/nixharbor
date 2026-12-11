@@ -1,0 +1,292 @@
+[
+  {
+    "appId": "vlc",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/by-name/vl/vlc/package.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/vl/vlc/package.nix",
+    "gitBlobSha1": "a474cb764d744af1595647ccca4b2f223e9c1c7e",
+    "size": 7459,
+    "sha256": "693bbffa9094cf21f6bcab36e544a35019e64eb9786264d4ba449a9cc739b287",
+    "verifiedAt": "2026-12-11",
+    "verification": "Upstream recipe bytes matched GitHub blob SHA-1, size and SHA-256. Coordinator measured the CN candidate on the mm4 connection on 2026-12-11: identical SHA-256 and byte count. Local pinned tree rechecked during integration. This is a mirror candidate, not an ISP, speed, binary-download or desktop-acceptance guarantee.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/vl/vlc/package.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/vl/vlc/package.nix",
+      "sha256": "693bbffa9094cf21f6bcab36e544a35019e64eb9786264d4ba449a9cc739b287",
+      "size": 7459,
+      "observedOn": "2026-12-11",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response payload bytes; no ISP availability or throughput guarantee."
+    }
+  },
+  {
+    "appId": "wechat",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/by-name/we/wechat/package.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/we/wechat/package.nix",
+    "gitBlobSha1": "75d843c4bdf6ffd5101a1cf0fda24893070582ee",
+    "size": 1576,
+    "sha256": "55dd4f641908a5a5889d931ede87dd4830b839f862eebbc4127bb0ba91b29150",
+    "verifiedAt": "2026-12-11",
+    "verification": "Upstream recipe bytes matched GitHub blob SHA-1, size and SHA-256. Coordinator measured the CN candidate on the mm4 connection on 2026-12-11: identical SHA-256 and byte count. Local pinned tree rechecked during integration. This is a mirror candidate, not an ISP, speed, binary-download or desktop-acceptance guarantee.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/we/wechat/package.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/we/wechat/package.nix",
+      "sha256": "55dd4f641908a5a5889d931ede87dd4830b839f862eebbc4127bb0ba91b29150",
+      "size": 1576,
+      "observedOn": "2026-12-11",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response payload bytes; no ISP availability or throughput guarantee."
+    }
+  },
+  {
+    "appId": "qq",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/by-name/qq/qq/package.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/qq/qq/package.nix",
+    "gitBlobSha1": "525bb18ce1f0fa1343dbe1276ab0b9b5f7b90af6",
+    "size": 2279,
+    "sha256": "bccf703b8f9e9c94e44a84069a17275d480fc7e0c510502711b3813ffdabc471",
+    "verifiedAt": "2026-12-11",
+    "verification": "Upstream recipe bytes matched GitHub blob SHA-1, size and SHA-256. Coordinator measured the CN candidate on the mm4 connection on 2026-12-11: identical SHA-256 and byte count. Local pinned tree rechecked during integration. This is a mirror candidate, not an ISP, speed, binary-download or desktop-acceptance guarantee.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/qq/qq/package.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/qq/qq/package.nix",
+      "sha256": "bccf703b8f9e9c94e44a84069a17275d480fc7e0c510502711b3813ffdabc471",
+      "size": 2279,
+      "observedOn": "2026-12-11",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response payload bytes; no ISP availability or throughput guarantee."
+    }
+  },
+  {
+    "appId": "gimp",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/applications/graphics/gimp/default.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/gimp/default.nix",
+    "gitBlobSha1": "e7553dda0610298ef7e5c3bcc8ba6cdad40e135d",
+    "size": 9075,
+    "sha256": "d8cca35a2371f8e6e24ea495d9162a3c87c6c35eca44cd3c34bcacccb7dfa9cb",
+    "verifiedAt": "2026-12-11",
+    "verification": "Upstream recipe bytes matched GitHub blob SHA-1, size and SHA-256. Coordinator measured the CN candidate on the mm4 connection on 2026-12-11: identical SHA-256 and byte count. Local pinned tree rechecked during integration. This is a mirror candidate, not an ISP, speed, binary-download or desktop-acceptance guarantee.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/gimp/default.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/gimp/default.nix",
+      "sha256": "d8cca35a2371f8e6e24ea495d9162a3c87c6c35eca44cd3c34bcacccb7dfa9cb",
+      "size": 9075,
+      "observedOn": "2026-12-11",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response payload bytes; no ISP availability or throughput guarantee."
+    }
+  },
+  {
+    "appId": "inkscape",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/applications/graphics/inkscape/default.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/inkscape/default.nix",
+    "gitBlobSha1": "9a8426912a1744db13724ffe786a5bc1661edd86",
+    "size": 5243,
+    "sha256": "ffb44f78cd0e48e91a34bcde067bff2a9efc9315572c6bd7c9d8e9ca784b3e1e",
+    "verifiedAt": "2026-12-11",
+    "verification": "Upstream recipe bytes matched GitHub blob SHA-1, size and SHA-256. Coordinator measured the CN candidate on the mm4 connection on 2026-12-11: identical SHA-256 and byte count. Local pinned tree rechecked during integration. This is a mirror candidate, not an ISP, speed, binary-download or desktop-acceptance guarantee.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/inkscape/default.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/graphics/inkscape/default.nix",
+      "sha256": "ffb44f78cd0e48e91a34bcde067bff2a9efc9315572c6bd7c9d8e9ca784b3e1e",
+      "size": 5243,
+      "observedOn": "2026-12-11",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response payload bytes; no ISP availability or throughput guarantee."
+    }
+  },
+  {
+    "appId": "alacritty",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/by-name/al/alacritty/package.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix",
+    "gitBlobSha1": "d8b9757252244ea4b6105b88a88c7947f8d0e1c5",
+    "size": 4854,
+    "sha256": "57bd1e2e85342f331873fb125a86e3250f12cb3417bf00f2aaeabde22d02d516",
+    "verifiedAt": "2026-12-11",
+    "verification": "Upstream recipe bytes matched GitHub blob SHA-1, size and SHA-256. Coordinator measured the CN candidate on the mm4 connection on 2026-12-11: identical SHA-256 and byte count. Local pinned tree rechecked during integration. This is a mirror candidate, not an ISP, speed, binary-download or desktop-acceptance guarantee.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix",
+      "sha256": "57bd1e2e85342f331873fb125a86e3250f12cb3417bf00f2aaeabde22d02d516",
+      "size": 4854,
+      "observedOn": "2026-12-11",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response payload bytes; no ISP availability or throughput guarantee."
+    }
+  },
+  {
+    "appId": "wechat",
+    "path": "pkgs/by-name/we/wechat/sources.json",
+    "gitBlobSha1": "5c86de9b1d5049f8a9ffebe7d302d7db0ba77d8a",
+    "size": 1236,
+    "sha256": "11d45afb6a3bf008a789f065b683e7a816f19c25ea970135580dfa7c42798751",
+    "upstreamPins": {
+      "aarch64-darwin": {
+        "version": "4.2.1.12-270604",
+        "src": {
+          "url": "https://dldir1v6.qq.com/weixin/Universal/Mac/xWeChatMac_universal_4.2.1.12_270604.dmg",
+          "hash": "sha256-FTWBnaCizpIhL0jEM6QxLgd0I2ZizxHZ7TyX/nhWAEU="
+        }
+      },
+      "x86_64-linux": {
+        "version": "4.1.13.29",
+        "src": {
+          "url": "https://web.archive.org/web/20261120133510id_/https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb",
+          "hash": "sha256-1bIcbiEYaliywv1BcSpO+Q+UUnNZMaa4UA6FxbCROws="
+        },
+        "upstream": {
+          "url": "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb",
+          "x-cos-hash-crc64ecma": "8066812753964569782",
+          "x-cos-version-id": "MTg0NDQ5NDg5MTYwNzA1NzI0MTU"
+        }
+      },
+      "aarch64-linux": {
+        "version": "4.1.13.29",
+        "src": {
+          "url": "https://web.archive.org/web/20261120134547id_/https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb",
+          "hash": "sha256-ue4SukF/9ohA1XAg73AUq7I8e09MAM6AdnKxAMkLyFM="
+        },
+        "upstream": {
+          "url": "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb",
+          "x-cos-hash-crc64ecma": "7451215288536858860",
+          "x-cos-version-id": "MTg0NDQ5NDg5MTYwOTA2NzcwMTE"
+        }
+      }
+    },
+    "verification": "Pinned metadata compared with both locally measured vendor deb files; SHA-256 matches Linux SRI pins. Archive URLs are provenance only; signed sample uses the reviewed alternative vendor delivery URLs."
+  },
+  {
+    "appId": "qq",
+    "path": "pkgs/by-name/qq/qq/sources.json",
+    "gitBlobSha1": "6265cfb317acd22c737089ef928ae2019347097f",
+    "size": 760,
+    "sha256": "3642e0e4ac237e8e9b06c23dc696ff2883c25833def88491d8c3091228b847bd",
+    "upstreamPins": {
+      "aarch64-darwin": {
+        "version": "7.0.3-2026-11-03",
+        "src": {
+          "url": "https://qqdl.gtimg.cn/qqfile/QQNTV2/9.9.37/release/a8ffd03b/QQ_7.0.3_261103_01.dmg",
+          "hash": "sha256-Lx2a4dHwK/fhsKYjOYF9TwFvSlncK9PAqiigz0yja7E="
+        }
+      },
+      "aarch64-linux": {
+        "version": "3.2.35-2026-11-03",
+        "src": {
+          "url": "https://qqdl.gtimg.cn/qqfile/QQNTV2/9.9.37/release/816b3c79/QQ_3.2.35_261103_arm64_01.deb",
+          "hash": "sha256-X5PqYjR913LHvkEVQTyV0qYNGJ892BvBlINL1Nc0PPI="
+        }
+      },
+      "x86_64-linux": {
+        "version": "3.2.35-2026-11-03",
+        "src": {
+          "url": "https://qqdl.gtimg.cn/qqfile/QQNTV2/9.9.37/release/816b3c79/QQ_3.2.35_261103_amd64_01.deb",
+          "hash": "sha256-feA4YjJ6u9FtonEwQTaYyVF3grJxlK/Fk7w6v5tV+aw="
+        }
+      }
+    },
+    "verification": "Read pinned upstream source metadata; vendor binary NOT downloaded in this run."
+  },
+  {
+    "appId": "wechat",
+    "arch": "x86_64-linux",
+    "version": "4.1.13.29",
+    "recipeType": "verified-deb-wrap",
+    "payloadKind": "vendor-deb",
+    "sha256": "d5b21c6e21186a58b2c2fd41712a4ef90f9452735931a6b8500e85c5b0913b0b",
+    "size": 231889724,
+    "cn": [
+      "https://dldir1.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb"
+    ],
+    "global": [
+      "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb"
+    ],
+    "verifiedAt": "2026-12-11",
+    "verification": "Coordinator downloaded the vendor artifact and verified both delivery URLs have identical bytes; integration rehashed vendor-audit/wechat-x86_64.deb and matched the pinned sources.json SRI. Vendor filenames are mutable; signed SHA-256 and size remain mandatory. Same-byte alternative vendor delivery, not an ISP or desktop-acceptance guarantee.",
+    "deliveryMeasurements": [
+      {
+        "url": "https://dldir1.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb",
+        "sha256": "d5b21c6e21186a58b2c2fd41712a4ef90f9452735931a6b8500e85c5b0913b0b",
+        "size": 231889724,
+        "reportedBy": "coordinator"
+      },
+      {
+        "url": "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb",
+        "sha256": "d5b21c6e21186a58b2c2fd41712a4ef90f9452735931a6b8500e85c5b0913b0b",
+        "size": 231889724,
+        "reportedBy": "coordinator"
+      }
+    ]
+  },
+  {
+    "appId": "wechat",
+    "arch": "aarch64-linux",
+    "version": "4.1.13.29",
+    "recipeType": "verified-deb-wrap",
+    "payloadKind": "vendor-deb",
+    "sha256": "b9ee12ba417ff68840d57020ef7014abb23c7b4f4c00ce807672b100c90bc853",
+    "size": 211831284,
+    "cn": [
+      "https://dldir1.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb"
+    ],
+    "global": [
+      "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb"
+    ],
+    "verifiedAt": "2026-12-11",
+    "verification": "Coordinator downloaded the vendor artifact and verified both delivery URLs have identical bytes; integration rehashed vendor-audit/wechat-aarch64.deb and matched the pinned sources.json SRI. Vendor filenames are mutable; signed SHA-256 and size remain mandatory. Same-byte alternative vendor delivery, not an ISP or desktop-acceptance guarantee.",
+    "deliveryMeasurements": [
+      {
+        "url": "https://dldir1.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb",
+        "sha256": "b9ee12ba417ff68840d57020ef7014abb23c7b4f4c00ce807672b100c90bc853",
+        "size": 211831284,
+        "reportedBy": "coordinator"
+      },
+      {
+        "url": "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb",
+        "sha256": "b9ee12ba417ff68840d57020ef7014abb23c7b4f4c00ce807672b100c90bc853",
+        "size": 211831284,
+        "reportedBy": "coordinator"
+      }
+    ]
+  }
+]
