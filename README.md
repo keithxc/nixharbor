@@ -7,16 +7,33 @@ NixHarbor is a native graphical app store prototype for NixOS. Search for an app
 | Category | Apps |
 | --- | --- |
 | Communication | WeChat (微信), QQ, Thunderbird |
-| Media | VLC, OBS Studio, Audacity |
+| Multimedia | VLC, OBS Studio, Audacity |
 | Graphics | GIMP, Inkscape |
 | Utilities | Alacritty |
 | Internet | Firefox |
-| Office | LibreOffice |
+| Productivity | LibreOffice |
 | Development | VSCodium |
 
 In **My Apps**, choose **Update All** when several apps have updates. The queue updates one app at a time and continues after a download failure. After an upgrade, choose **Restore previous version** to switch the launcher back to the previous installation. Personal files and settings stay in place.
 
 在**我的应用**中点击**全部更新**，即可按顺序更新有新版本的应用。某款应用下载失败时，队列会继续处理其余应用。更新成功后可以选择**恢复上一版本**，保留个人文件和设置。
+
+## Search and machine migration · 搜索与迁移
+
+**Discover** and **My Apps** filter as you type. Combine a category with an app ID, English or Chinese name, summary or keyword. The arrow keys move between category buttons. Resetting the filters returns to the full list for that page.
+
+在**设置**或**我的应用**中可导出应用清单，在另一台机器上导入。预览会列出将安装、可升级、已安装和目录中不可用的应用。确认恢复后，目标机器从当前已验证的签名目录安装。专有应用需单独同意许可。
+
+The same workflow is available with the Qt-free CLI. Copy the exported JSON to the destination machine, review the plan, then apply it.
+
+```sh
+nixharbor-cli export-bundle --output apps.json
+nixharbor-cli plan-restore --bundle apps.json
+nixharbor-cli restore-bundle --bundle apps.json --dry-run
+nixharbor-cli restore-bundle --bundle apps.json --apply
+```
+
+The bundle records app IDs, the source catalog version and track, mirror preference, export time and source architecture. Packages and versions come from the destination's verified catalog. Existing current or newer versions are kept. Personal files, account details and paths stay on the source machine. Use `nixharbor-cli --help` for app selection and license consent.
 
 ## Storage and cleanup · 存储与清理
 
@@ -37,7 +54,7 @@ In **Settings**, select an app and choose **Test mirrors & recommend**. The stor
 
 ## Build and test
 
-Use a C++20 compiler, CMake, Qt 6 Widgets, OpenSSL, libcurl and nlohmann/json. The core library has no Qt dependency. In the mygit workspace, resolve the checkout's build paths first. Run the following commands from the project directory.
+Use a C++20 compiler, CMake, Qt 6 Widgets, ICU, OpenSSL, libcurl and nlohmann/json. The core library has no Qt dependency. In the mygit workspace, resolve the checkout's build paths first. Run the following commands from the project directory.
 
 ```sh
 build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task local-verification --shell --create) || exit 1
@@ -60,7 +77,7 @@ cmake --build "$MYGIT_WORK_DIR/asan-build" --parallel
 ctest --test-dir "$MYGIT_WORK_DIR/asan-build" --output-on-failure
 ```
 
-To build and test the Qt-free library and catalog CLI, use a separate build directory:
+To build and test the Qt-free library and both command-line tools, use a separate build directory:
 
 ```sh
 cmake -S . -B "$MYGIT_WORK_DIR/core.noindex" -DCMAKE_BUILD_TYPE=Release \

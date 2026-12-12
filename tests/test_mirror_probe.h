@@ -1,20 +1,40 @@
 // Included by test_mirror.cpp after its fixture helpers.
 void concurrentProbeTests() {
-    HttpFixture server([](const auto&) { return HttpReply{200, "sample", {}, 220ms}; }, true);
+    std::mutex rendezvousMutex;
+    std::condition_variable rendezvous;
+    unsigned entered = 0, active = 0;
+    bool overlap = false, rendezvousTimedOut = false;
+    HttpFixture server([&](const auto&) {
+        std::unique_lock lock(rendezvousMutex);
+        ++entered;
+        ++active;
+        overlap = overlap || active == 2;
+        rendezvous.notify_all();
+        // Neither response can finish until both same-origin handlers enter.
+        // A serialized implementation hits the safety timeout and fails the
+        // observed-overlap assertion instead of relying on a speed comparison.
+        if (!rendezvous.wait_for(lock, 2s, [&] { return entered == 2; }))
+            rendezvousTimedOut = true;
+        --active;
+        return HttpReply{200, "sample"};
+    }, true);
     auto a =
         artifact({server.url("/cn"), server.url("/cn#fragment")}, {server.url("/global"), server.url("/cn")});
     const auto begin = Clock::now();
-    const auto results = d::probe(a, nh::Region::China, {}, {500, 500, 360, 1});
+    const auto results = d::probe(a, nh::Region::China, {}, {2000, 3000, 4000, 1});
     const auto elapsed = Clock::now() - begin;
-    bounded(elapsed, 180ms, 420ms, "Concurrent regional probes");
+    bounded(elapsed, 0ms, 4500ms, "Concurrent regional probes safety deadline");
     std::cout << "probe concurrent: candidates=" << results.size() << " total_ms=" << ms(elapsed) << '\n';
     require(results.size() == 2 && results[0].url == a.cn[0] && results[1].url == a.global[0] &&
                 results[0].reachable && results[1].reachable,
             "Both regions must run concurrently, deduplicated in deterministic "
             "preferred order");
     const auto log = server.requestLog();
-    require(log.size() == 2 && ms(log[1].received - log[0].received) < 100,
-            "Probes were serialized on the same origin");
+    {
+        std::lock_guard lock(rendezvousMutex);
+        require(log.size() == 2 && entered == 2 && overlap && !rendezvousTimedOut,
+                "Probes did not overlap at the same-origin fixture rendezvous");
+    }
     require(!nh::recommendRegion(artifact({a.cn[0]}, {a.cn[0]}), results),
             "A shared endpoint must not imply a regional advantage");
 }

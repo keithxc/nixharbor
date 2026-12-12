@@ -43,7 +43,7 @@
             ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               pkgs.desktop-file-utils pkgs.appstream
             ];
-            buildInputs = [ pkgs.qt6.qtbase pkgs.openssl pkgs.curl pkgs.nlohmann_json ];
+            buildInputs = [ pkgs.qt6.qtbase pkgs.openssl pkgs.curl pkgs.icu pkgs.nlohmann_json ];
             nativeCheckInputs = [ pkgs.fontconfig pkgs.dejavu_fonts pkgs.noto-fonts-cjk-sans ];
             cmakeFlags = [ "-DBUILD_TESTING=ON" ];
             doCheck = true;

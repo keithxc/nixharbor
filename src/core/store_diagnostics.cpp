@@ -1,6 +1,7 @@
 #include "store_internal.h"
 #include "catalog_internal.h"
 #include "filesystem_internal.h"
+#include "bundle.h"
 #include <algorithm>
 #include <regex>
 
@@ -168,16 +169,19 @@ std::string Store::diagnostics(const Catalog& catalog, const std::optional<Mirro
     try {
         Lock guard(impl->state / "store.lock");
         Json installed = nullptr;
+        std::map<std::string, std::string> managed;
         try {
             const bool recovered = recover(impl->state, impl->menu);
             const auto current = manifest(impl->state);
             if (recovered)
                 pruneRoots(impl->state, current);
             Json entries = Json::array();
-            for (const auto& [id, entry] : current.at("apps").items())
+            for (const auto& [id, entry] : current.at("apps").items()) {
+                managed.emplace(id, entry.at("version").get<std::string>());
                 entries.push_back(Json{{"appId", id}, {"version", safeVersion(entry.at("version"))},
                     {"previousVersion", entry.contains("previous")
                         ? safeVersion(entry.at("previous").at("version")) : Json(nullptr)}});
+            }
             installed = std::move(entries);
         } catch (...) {
             // Unavailable differs from a known empty manifest. Keep other
@@ -187,11 +191,22 @@ std::string Store::diagnostics(const Catalog& catalog, const std::optional<Mirro
         if (const auto verified = catalog_detail::verifiedIdentity(catalog))
             identity = Json{{"catalogVersion", verified->version}, {"sha256", verified->sha256},
                             {"keyId", verified->keyId}};
+        Json migration = nullptr;
+        if (!installed.is_null() && catalog_detail::verifiedIdentity(catalog)) {
+            const auto portable = makeBundle(catalog, managed, Region::Auto, 0);
+            const auto plan = planRestore(portable, catalog, managed);
+            std::map<std::string, std::size_t> counts{{"install", 0}, {"already_installed", 0},
+                {"upgrade_available", 0}, {"unavailable_in_catalog", 0}};
+            for (const auto& item : plan.items) ++counts.at(restoreStatusName(item.status));
+            migration = Json{{"schema_version", 1}, {"exportable_apps", portable.appIds.size()},
+                             {"current_catalog_plan", counts}};
+        }
         return Json{{"schemaVersion", 1}, {"catalog", identity}, {"installed", installed},
                     {"disk", {{"dataAvailableBytes", availableBytes(impl->state)},
                               {"cacheAvailableBytes", availableBytes(impl->cache)}}},
                     {"mirrorCheck", mirrorSummary(mirrors)},
                     {"mirrorHistory", mirrorHistory(history)},
+                    {"migration", migration},
                     {"transactions", recentEvents(impl->state)}}.dump(2);
     } catch (...) {
         // Even filesystem exceptions can embed private paths. Expose one fixed error.

@@ -18,7 +18,7 @@ QString appName(const App& app, bool zh) {
 } // namespace
 
 bool StoreWindow::canChange(const std::string& id) const {
-    return !updating_ && !restoring_.contains(id) && !starting_.contains(id);
+    return !updating_ && !bundleBusy_ && !restoring_.contains(id) && !starting_.contains(id);
 }
 
 bool StoreWindow::canUpdate(const App& app) const {
@@ -68,7 +68,7 @@ void StoreWindow::updateBanner() {
     auto* action = new QPushButton(updating_ ? tr("Stop updates", "停止更新") : tr("Update All", "全部更新"));
     action->setObjectName(updating_ ? "stop_updates" : "update_all");
     action->setProperty("primary", !updating_);
-    action->setEnabled(updating_ ? !batchStop_.stop_requested() : starting_.empty() && restoring_.empty());
+    action->setEnabled(updating_ ? !batchStop_.stop_requested() : !bundleBusy_ && starting_.empty() && restoring_.empty());
     connect(action, &QPushButton::clicked, this,
             updating_ ? &StoreWindow::stopUpdates : &StoreWindow::startUpdates);
     layout->addWidget(action, 0, Qt::AlignLeft);
@@ -76,7 +76,7 @@ void StoreWindow::updateBanner() {
 }
 
 void StoreWindow::startUpdates() {
-    if (loading_ || updating_ || !starting_.empty() || !restoring_.empty())
+    if (loading_ || updating_ || bundleBusy_ || !starting_.empty() || !restoring_.empty())
         return;
     for (const auto& app : catalog_.apps)
         if (canUpdate(app))

@@ -1,5 +1,6 @@
 #include "store_window.h"
 #include "adaptive_ui.h"
+#include "../core/catalog_query.h"
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
@@ -260,6 +261,7 @@ void StoreWindow::refresh() {
             previous_ = *previous;
             installed_ = *installed;
             tasks_ = *tasks;
+            updateBundleProgress();
             if (storageChanged && storage_)
                 refreshStorage();
             if (changed && (page_ == "discover" || page_ == "myapps"))
@@ -294,15 +296,16 @@ void StoreWindow::build() {
         b->setChecked(page_ == id);
     }
     outer->addLayout(nav);
-    search_ = new QLineEdit(query_);
+    search_ = new QLineEdit(filters().query);
     search_->setObjectName("search");
     search_->setClearButtonEnabled(true);
     search_->setPlaceholderText(tr("Search apps", "搜索应用"));
     search_->setAccessibleName(tr("Search apps", "搜索应用"));
     outer->addWidget(search_);
-    search_->setVisible(page_ == "discover");
+    search_->setVisible(page_ == "discover" || page_ == "myapps");
+    search_->installEventFilter(this);
     connect(search_, &QLineEdit::textChanged, this, [this](const QString& value) {
-        query_ = value;
+        filters().query = value;
         render();
     });
     noticeLabel_ = text(notice_, "error");
@@ -325,6 +328,7 @@ void StoreWindow::build() {
 void StoreWindow::render() {
     if (!body_ || page_ == "detail")
         return;
+    const auto focusName = QApplication::focusWidget() ? QApplication::focusWidget()->objectName() : QString();
     while (auto* i = body_->takeAt(0)) {
         if (i->widget()) {
             i->widget()->hide();
@@ -334,6 +338,7 @@ void StoreWindow::render() {
     }
     if (page_ == "settings") {
         settings();
+        restoreFocus(focusName);
         return;
     }
     const bool mine = page_ == "myapps";
@@ -342,27 +347,6 @@ void StoreWindow::render() {
     body_->addWidget(title);
     if (mine)
         updateBanner();
-    if (!mine) {
-        auto* filters = new QWidget;
-        filters->setObjectName("categories");
-        auto* f = new FlowLayout(filters);
-        QStringList ids{"", "media", "communication", "graphics", "utilities", "internet", "office", "development"};
-        QStringList labels{tr("All apps", "全部"), tr("Media", "影音"), tr("Communication", "通讯"),
-                           tr("Graphics", "图像"), tr("Utilities", "工具"), tr("Internet", "网络"),
-                           tr("Office", "办公"), tr("Development", "开发")};
-        for (int n = 0; n < ids.size(); ++n) {
-            auto* b = new QPushButton(labels[n]);
-            b->setObjectName("category_" + ids[n]);
-            b->setCheckable(true);
-            b->setChecked(category_ == ids[n]);
-            f->addWidget(b);
-            connect(b, &QPushButton::clicked, this, [this, id = ids[n]] {
-                category_ = id;
-                render();
-            });
-        }
-        body_->addWidget(filters);
-    }
     if (loading_)
         body_->addWidget(text(tr("Checking the app collection…", "正在检查应用目录…"), "muted"));
     if (!catalogError_.isEmpty()) {
@@ -385,12 +369,20 @@ void StoreWindow::render() {
                 a.version = v;
                 apps.push_back(a);
             }
+    if (mine)
+        std::erase_if(apps, [this](const App& app) {
+            return !installed_.contains(app.appId) && !tasks_.contains(app.appId);
+        });
+    Catalog available(catalog_.version, std::move(apps));
+    filterControls(available);
+    if (mine)
+        bundleControls();
+    // Filters precede results in the visual and keyboard order.
+    body_->removeWidget(panel);
+    body_->addWidget(panel);
     int count = 0;
-    for (const auto& app : apps) {
-        if (mine && !installed_.contains(app.appId) && !tasks_.contains(app.appId))
-            continue;
-        if (!mine && !matches(app, query_.toStdString(), category_.toStdString()))
-            continue;
+    for (const auto* selected : queryCatalog(available, filters().query.toStdString(), filters().category.toStdString())) {
+        const auto& app = *selected;
         ++count;
         QVBoxLayout* l;
         auto* frame = card(l);
@@ -407,6 +399,9 @@ void StoreWindow::render() {
         names->addWidget(text(s(app.publisher) + "  ·  " + s(shownVersion), "muted"));
         header->addLayout(names, 1);
         l->addLayout(header);
+        const auto summary = appSummary(app, zh_);
+        if (!summary.empty())
+            l->addWidget(text(s(summary), "muted"));
         auto t = tasks_.find(app.appId);
         bool running = t != tasks_.end() && t->second.state == TaskState::Running;
         const bool update = has && entry->second != app.version;
@@ -496,17 +491,28 @@ void StoreWindow::render() {
         panel->add(frame);
     }
     if (count == 0) {
-        body_->addWidget(
-            text(mine ? tr("Your apps will feel at home here.", "安装后，应用会在这里等你。")
-                      : tr("No matches. Try another name or category.", "没有找到，换个名称或分类试试。"),
-                 "heading"));
+        body_->removeWidget(panel);
+        panel->hide();
+        panel->deleteLater();
+        QVBoxLayout* empty;
+        auto* frame = card(empty);
+        frame->setObjectName("empty_results");
+        empty->addWidget(text(
+            mine && filters().query.isEmpty() && filters().category.isEmpty()
+                ? tr("Your apps will feel at home here.", "安装后，应用会在这里等你。")
+                : tr("No matches. Try another name or category.", "没有找到，换个名称或分类试试。"),
+            "heading"));
+        if (!filters().query.isEmpty() || !filters().category.isEmpty())
+            button(tr("Reset Filters", "重置筛选"), "reset_filters", empty, [this] { resetFilters(); });
         if (mine)
-            button(tr("Discover apps", "探索应用"), "explore", body_, [this] {
+            button(tr("Discover apps", "探索应用"), "explore", empty, [this] {
                 page_ = "discover";
                 build();
             });
+        body_->addWidget(frame);
     }
     body_->addStretch();
+    restoreFocus(focusName);
 }
 
 } // namespace nh::ui

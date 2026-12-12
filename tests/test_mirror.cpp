@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <fcntl.h>
 #include <fstream>
@@ -137,6 +138,9 @@ void benchmark(const fs::path& root, nh::Region region, Failure failure) {
         ? std::vector<std::string>{"/global-1", "/global-2"} : std::vector<std::string>{"/cn-1", "/cn-2"};
     const auto homeDelay = region == nh::Region::China ? 12ms : 8ms;
     const auto overseasDelay = region == nh::Region::China ? 70ms : 45ms;
+    // A successful 256 KiB loopback response needs scheduling slack under ASan
+    // and concurrent builds. Failed bodies still outlive this explicit budget.
+    constexpr auto transferTimeout = 1000ms;
     HttpFixture server([&](const std::string& request) {
         const auto path = pathOf(request);
         const auto delay = std::find(preferred.begin(), preferred.end(), path) != preferred.end()
@@ -148,14 +152,14 @@ void benchmark(const fs::path& root, nh::Region region, Failure failure) {
         // Connection and headers succeed. Only the body stalls past transferMs.
         HttpReply reply{200, payload(), {}, delay};
         reply.pauseAfter = 0;
-        reply.bodyPause = 1500ms;
+        reply.bodyPause = 5s;
         return reply;
     });
     auto a = artifact({server.url("/cn-1"), server.url("/cn-2")},
                       {server.url("/global-1"), server.url("/global-2")});
     a.cn.push_back(a.cn.front());
     a.global.push_back(a.cn.front());
-    const d::Limits limits{100, 160, 100, 2};
+    const d::Limits limits{1000, transferTimeout.count(), 1000, 2};
     const auto start = Clock::now();
     const auto final = d::fetch(a, region, cache, {}, {}, limits);
     const auto elapsed = Clock::now() - start;
@@ -168,21 +172,22 @@ void benchmark(const fs::path& root, nh::Region region, Failure failure) {
         const auto gap = log[i + 1].received - log[i].received;
         const auto delay = i < 4 ? homeDelay : overseasDelay;
         // HTTP errors spend the injected header delay plus 100 ms backoff;
-        // the 160 ms transfer timeout already includes that delay. Allow
-        // 20/30 ms scheduling tolerance and bound unbounded retry waits.
-        bounded(gap, failure == Failure::Timeout ? 230ms : 80ms + delay, 2500ms,
+        // the transfer timeout already includes that delay. Allow 30 ms
+        // scheduling tolerance below timeout + backoff and bound retry waits.
+        bounded(gap, failure == Failure::Timeout ? transferTimeout + 70ms : 80ms + delay, 4s,
                 i < 4 ? "Home retry gap" : "Overseas retry gap");
         minimum = std::min(minimum, ms(gap));
         maximum = std::max(maximum, ms(gap));
         if (failure == Failure::Timeout)
-            bounded(log[i + 2].received - log[i + 1].received, 130ms, 2500ms, "Final timeout attempt");
+            bounded(log[i + 2].received - log[i + 1].received, transferTimeout - 30ms, 4s, "Final timeout attempt");
     }
     // Four home and three overseas responses include the final successful one.
     // Keep 60 ms tolerance below HTTP errors' three 100 ms backoffs. Failed
     // transfers retain their timeout bound; only success adds a separate delay.
     const auto injectedDelay = 4 * homeDelay + 3 * overseasDelay;
-    bounded(elapsed, failure == Failure::Timeout ? 1020ms + overseasDelay : 240ms + injectedDelay,
-            8s, "Failover benchmark");
+    bounded(elapsed, failure == Failure::Timeout ? 6 * transferTimeout + 240ms + overseasDelay
+                                               : 240ms + injectedDelay,
+            12s, "Failover benchmark");
     std::cout << "mirror " << profile << ' ' << kind << ": attempts=" << log.size()
               << " injected_home_header_delay_ms=" << homeDelay.count()
               << " injected_overseas_header_delay_ms=" << overseasDelay.count()

@@ -72,6 +72,15 @@ void click(QWidget& w, const char* name) {
     visibleButton(w, name)->click();
     settle();
 }
+template <class T> T* currentWidget(StoreWindow& window, const char* name) {
+    auto* root = window.centralWidget();
+    if (!root || !root->isVisibleTo(&window))
+        return nullptr;
+    for (auto* child : root->findChildren<T*>(name))
+        if (child->isVisibleTo(root))
+            return child;
+    return nullptr;
+}
 void publisherAgreement(QMessageBox& box, const QUrl& expected) {
     int links = 0;
     for (auto* label : box.findChildren<QLabel*>()) {
@@ -298,8 +307,8 @@ void categoryReflow(bool zh, Appearance theme) {
     QWidget filters;
     auto* layout = new FlowLayout(&filters);
     applyTheme(&filters, theme);
-    for (const auto& name : zh ? QStringList{"全部", "影音", "通讯", "图像", "工具"}
-                               : QStringList{"All apps", "Media", "Communication", "Graphics", "Utilities"})
+    for (const auto& name : zh ? QStringList{"全部", "多媒体", "通讯", "图形", "工具"}
+                               : QStringList{"All apps", "Multimedia", "Communication", "Graphics", "Utilities"})
         layout->addWidget(new QPushButton(name));
     filters.resize(280, 220);
     filters.show();
@@ -319,8 +328,11 @@ void categoryReflow(bool zh, Appearance theme) {
 #include "ui_diagnostics.h"
 #include "ui_diagnostics_scale.h"
 #include "ui_storage_mirrors.h"
+#include "ui_wave15.h"
 int main(int argc, char** argv) {
     try {
+        if (argc == 5 && QByteArray(argv[1]) == "--wave15-dpr")
+            return wave15DisplayMain(argc, argv);
         if (argc == 5 && QByteArray(argv[1]) == "--storage-mirror-dpr")
             return storageMirrorDisplayMain(argc, argv);
         if (argc == 5 && QByteArray(argv[1]) == "--diagnostics-dpr")
@@ -345,6 +357,12 @@ int main(int argc, char** argv) {
         QDir().mkpath(evidence);
         if (argc == 2 && QByteArray(argv[1]) == "--settings-matrix") {
             storageMirrorDisplayProcesses(tests, qEnvironmentVariable("MYGIT_EVIDENCE_DIR") + "/screenshots");
+            return 0;
+        }
+        if (argc == 2 && QByteArray(argv[1]) == "--wave15-matrix") {
+            wave15Matrix(verifiedCatalog(home + "/catalog-state"), config,
+                         qEnvironmentVariable("MYGIT_EVIDENCE_DIR") + "/screenshots");
+            wave15DisplayProcesses(tests, qEnvironmentVariable("MYGIT_EVIDENCE_DIR") + "/screenshots");
             return 0;
         }
         diagnosticsDisplayProcesses(tests, evidence);
@@ -379,8 +397,12 @@ int main(int argc, char** argv) {
                 StoreWindow w(api);
                 w.resize(1120, 980);
                 w.show();
-                until([&] { return w.findChild<QPushButton*>("install_alacritty"); },
-                      "Collection did not load");
+                until([&] {
+                    return currentWidget<QPushButton>(w, "install_alacritty") &&
+                           currentWidget<QLabel>(w, "bytes_wechat") &&
+                           currentWidget<QProgressBar>(w, "progress_wechat") &&
+                           currentWidget<QPushButton>(w, "cancel_wechat");
+                }, "Collection and initial running-task snapshot did not load");
                 settle();
                 require(button(w, "discover")->text() == (zh ? "探索" : "Discover"),
                         "Wrong navigation language");
@@ -390,7 +412,7 @@ int main(int argc, char** argv) {
                         "Wrong settings navigation");
                 require(w.findChild<QLabel*>("page_title")->text() == (zh ? "探索应用" : "Discover apps"),
                         "Wrong page title");
-                require(w.findChild<QLabel*>("bytes_wechat")->text() ==
+                require(currentWidget<QLabel>(w, "bytes_wechat")->text() ==
                             (zh ? "788 字节 / 1.54 KiB" : "788 bytes of 1.54 KiB"),
                         "Small recipe bytes rounded away");
                 require(button(w, "cancel_wechat")->text() == (zh ? "取消" : "Cancel"),
@@ -411,16 +433,20 @@ int main(int argc, char** argv) {
                         std::lock_guard l(m->mutex);
                         m->tasks["wechat"] = {TaskState::Running, done, total, {}};
                     }
-                    until([&] { return w.findChild<QLabel*>("bytes_wechat")->text() == expected; },
-                          "Transfer presentation did not refresh");
+                    until([&] {
+                        auto* bytes = currentWidget<QLabel>(w, "bytes_wechat");
+                        return bytes && bytes->text() == expected &&
+                               currentWidget<QProgressBar>(w, "progress_wechat") &&
+                               currentWidget<QPushButton>(w, "cancel_wechat");
+                    }, "Transfer presentation did not refresh");
                 };
                 transfer(20, 100, zh ? "20 字节 / 100 字节" : "20 bytes of 100 bytes");
                 transfer(1024, 2048, zh ? "1.00 KiB / 2.00 KiB" : "1.00 KiB of 2.00 KiB");
                 transfer(1048576, 2097152, zh ? "1.00 MiB / 2.00 MiB" : "1.00 MiB of 2.00 MiB");
                 for (auto total : {1576, 0}) {
                     transfer(total, total, zh ? "正在准备应用" : "Preparing app");
-                    auto* progress = w.findChild<QProgressBar*>("progress_wechat");
-                    require(progress->minimum() == 0 && progress->maximum() == 0,
+                    auto* progress = currentWidget<QProgressBar>(w, "progress_wechat");
+                    require(progress && progress->minimum() == 0 && progress->maximum() == 0,
                             "Build shown as completed transfer");
                     require(button(w, "cancel_wechat")->isEnabled() &&
                                 !w.findChild<QPushButton*>("open_wechat"),
@@ -434,14 +460,17 @@ int main(int argc, char** argv) {
                 }
                 until(
                     [&] {
-                        auto* card = w.findChild<QWidget*>("app_qq");
+                        auto* card = currentWidget<QWidget>(w, "app_qq");
+                        if (!card)
+                            return false;
                         for (auto* l : card->findChildren<QLabel*>())
                             if (l->text().contains("1,234,567"))
                                 return true;
                         return false;
                     },
                     "Exact disk deficit missing from card");
-                auto* diskCard = w.findChild<QWidget*>("app_qq");
+                auto* diskCard = currentWidget<QWidget>(w, "app_qq");
+                require(diskCard, "Current QQ card missing after disk-deficit snapshot");
                 bool localized = false;
                 for (auto* l : diskCard->findChildren<QLabel*>())
                     if (l->text().contains(zh ? "还需释放 1,234,567 字节" : "Free 1,234,567 more bytes"))

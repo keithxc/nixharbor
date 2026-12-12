@@ -69,6 +69,7 @@ void StoreWindow::settings() {
         savePreference("language", zh_ ? "zh_CN" : "en");
         build();
     });
+    bundleControls();
     storageControls();
     body_->addWidget(text(tr("Download location", "下载地区"), "heading"));
     auto* region = new QComboBox;
@@ -137,11 +138,13 @@ void StoreWindow::settings() {
     body_->addStretch();
 }
 void StoreWindow::detail(const App& app) {
+    if (page_ != "detail")
+        detailReturnPage_ = page_;
     detailId_ = s(app.appId);
     page_ = "detail";
     build();
     action(tr("Back to apps", "返回应用列表"), "back", body_, this, [this] {
-        page_ = "discover";
+        page_ = detailReturnPage_;
         build();
     });
     auto* icon = new QLabel;

@@ -43,6 +43,11 @@ class Store {
     CleanupResult clearDownloadCache();
     CleanupResult removePreviousBackups();
     void install(const App&, Region);
+    // Exact preview baseline: empty means the app was absent. Authenticated
+    // catalog and explicit consent are checked before queueing; the baseline
+    // and downgrade protection are checked while holding the application lock.
+    void installVerified(const Catalog&, const std::string& id, Region, bool consent = false,
+                         const std::string& expectedInstalledVersion = {});
     void cancel(const std::string&);
     std::map<std::string, Task> tasks() const;
     void open(const std::string&);

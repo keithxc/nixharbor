@@ -76,7 +76,8 @@ struct Store::Impl {
     std::vector<std::future<void>> workers;
     Impl(store_detail::fs::path, store_detail::fs::path);
     ~Impl();
-    void work(App, Region, std::shared_ptr<Job>);
+    void work(App, Region, std::shared_ptr<Job>, std::optional<std::string> expectedVersion = {});
+    void start(App, Region, std::optional<std::string> expectedVersion, bool rejectRunning);
     void status(const std::shared_ptr<Job>&, TaskState, const std::string& = {});
 };
 } // namespace nh

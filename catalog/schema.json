@@ -225,6 +225,26 @@
           "maxLength": 512,
           "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
         },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "summaryEn": {
+          "$ref": "#/$defs/summary"
+        },
+        "summaryZh": {
+          "$ref": "#/$defs/summary"
+        },
+        "keywords": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+          }
+        },
         "publisher": {
           "type": "string",
           "minLength": 1,
@@ -1695,6 +1715,13 @@
           }
         }
       ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+      "description": "Optional display/search text; runtime enforces the limit in UTF-8 bytes. Use summaryEn/summaryZh for localized text."
     },
     "url": {
       "type": "string",

@@ -1,5 +1,8 @@
 #include "store_internal.h"
 #include "filesystem_internal.h"
+#include "catalog_internal.h"
+#include "bundle.h"
+#include <algorithm>
 #include <fstream>
 #include <unistd.h>
 namespace nh {
@@ -44,7 +47,8 @@ void Store::Impl::status(const std::shared_ptr<Job>& job, TaskState s, const std
     if (s == TaskState::Installed && job->task.total)
         job->task.done = job->task.total;
 }
-void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
+void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job,
+                       std::optional<std::string> expectedVersion) {
     fs::path root;
     std::unique_ptr<Lock> appGuard;
     bool committed = false;
@@ -82,6 +86,19 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
             recover(state, menu);
             auto old = manifest(state);
             pruneRoots(state, old, app.appId);
+            if (expectedVersion) {
+                const std::string actual = old["apps"].contains(app.appId)
+                    ? old["apps"][app.appId]["version"].get<std::string>() : "";
+                // A concurrent successful identical request is an idempotent
+                // repeat. Otherwise stale previews never enqueue an update.
+                if (actual != *expectedVersion && actual != app.version)
+                    throw std::runtime_error("Installed application changed; preview restore again");
+                if (!actual.empty() && actual != app.version) {
+                    const auto order = compareReleaseVersions(actual, app.version);
+                    if (!order || *order >= 0)
+                        throw std::runtime_error("Installed version is newer or cannot be safely compared");
+                }
+            }
             if (old["apps"].contains(app.appId) && old["apps"][app.appId]["version"] == app.version) {
                 const auto launcher = menu / ("nixharbor-" + app.appId + ".desktop");
                 if (usable(app.appId, old["apps"][app.appId]) &&
@@ -248,25 +265,43 @@ void Store::restorePrevious(const std::string& id, const std::string& expectedVe
     impl->jobs[id] = std::move(job);
 }
 void Store::install(const App& app, Region region) {
-    std::lock_guard operation(impl->apiMutex);
-    std::lock_guard guard(impl->mutex);
-    auto found = impl->jobs.find(app.appId);
-    if (found != impl->jobs.end() && found->second->task.state == TaskState::Running)
+    impl->start(app, region, std::nullopt, false);
+}
+void Store::Impl::start(App app, Region region, std::optional<std::string> expectedVersion, bool rejectRunning) {
+    std::lock_guard operation(apiMutex);
+    std::lock_guard guard(mutex);
+    auto found = jobs.find(app.appId);
+    if (found != jobs.end() && found->second->task.state == TaskState::Running) {
+        if (rejectRunning) throw std::runtime_error("Application install is already running");
         return;
-    std::erase_if(impl->workers, [](const auto& worker) {
+    }
+    std::erase_if(workers, [](const auto& worker) {
         return worker.wait_for(std::chrono::seconds::zero()) == std::future_status::ready;
     });
-    impl->workers.reserve(impl->workers.size() + 1);
-    auto job = std::make_shared<Impl::Job>();
+    workers.reserve(workers.size() + 1);
+    auto job = std::make_shared<Job>();
     job->task.state = TaskState::Running;
-    impl->jobs[app.appId] = job;
+    jobs[app.appId] = job;
     try {
-        impl->workers.push_back(std::async(
-            std::launch::async, [p = impl.get(), app, region, job] { p->work(app, region, job); }));
+        workers.push_back(std::async(std::launch::async,
+            [this, app, region, job, expectedVersion] { work(app, region, job, expectedVersion); }));
     } catch (...) {
-        impl->jobs.erase(app.appId);
+        jobs.erase(app.appId);
         throw;
     }
+}
+void Store::installVerified(const Catalog& catalog, const std::string& id, Region region,
+                             bool consent, const std::string& expectedInstalledVersion) {
+    if (!catalog_detail::verifiedIdentity(catalog))
+        throw std::runtime_error("Verified catalog required for restore");
+    const auto entry = std::find_if(catalog.apps.begin(), catalog.apps.end(), [&](const App& app) { return app.appId == id; });
+    if (entry == catalog.apps.end() || !artifactFor(*entry, hostArch()))
+        throw std::runtime_error("Application unavailable for this architecture");
+    if (entry->requiresConsent && !consent)
+        throw std::runtime_error("Explicit license consent required");
+    if (region != Region::Auto && region != Region::China && region != Region::Global)
+        throw std::runtime_error("Invalid mirror preference");
+    impl->start(*entry, region, expectedInstalledVersion, true);
 }
 void Store::cancel(const std::string& id) {
     std::lock_guard guard(impl->mutex);

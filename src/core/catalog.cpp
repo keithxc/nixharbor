@@ -104,10 +104,18 @@ J parse(const std::string& bytes) {
         return true;
     });
 }
-void fields(const J& obj, std::initializer_list<const char*> expected) {
-    require(obj.is_object() && obj.size() == expected.size(), "missing or unknown object field");
+void fields(const J& obj, std::initializer_list<const char*> expected,
+            std::initializer_list<const char*> optional = {}) {
+    require(obj.is_object(), "expected object");
     for (const auto* key : expected)
         require(obj.contains(key), std::string("missing field ") + key);
+    for (const auto& [key, value] : obj.items()) {
+        (void)value;
+        const auto includes = [&](auto list) {
+            return std::any_of(list.begin(), list.end(), [&](const char* field) { return key == field; });
+        };
+        require(includes(expected) || includes(optional), "unknown object field");
+    }
 }
 std::string text(const J& obj, const char* key, std::size_t max = 512) {
     require(obj.at(key).is_string(), std::string("expected string: ") + key);
@@ -224,12 +232,17 @@ Validated validate(const J& root, sys_seconds now) {
     std::set<std::string> ids;
     for (const auto& obj : apps) {
         fields(obj, {"appId", "nameEn", "nameZh", "publisher", "version", "category", "license",
-                     "redistribution", "lastVerifiedDate", "aliases", "requiresConsent", "artifacts"});
+                     "redistribution", "lastVerifiedDate", "aliases", "requiresConsent", "artifacts"},
+                    {"summary", "summaryEn", "summaryZh", "keywords"});
         App a;
         a.appId = text(obj, "appId", 64);
         require(recipes.contains(a.appId) && ids.insert(a.appId).second, "unknown or duplicate appId");
         a.nameEn = text(obj, "nameEn");
         a.nameZh = text(obj, "nameZh");
+        for (auto [key, target] : {std::pair{"summary", &a.summary}, {"summaryEn", &a.summaryEn},
+                                  {"summaryZh", &a.summaryZh}})
+            if (obj.contains(key))
+                *target = text(obj, key, 1024);
         a.publisher = text(obj, "publisher");
         a.version = text(obj, "version", 128);
         a.category = text(obj, "category", 32);
@@ -251,6 +264,17 @@ Validated validate(const J& root, sys_seconds now) {
             auto s = text(wrapped, "alias", 128);
             require(names.insert(s).second, "duplicate alias");
             a.aliases.push_back(s);
+        }
+        if (obj.contains("keywords")) {
+            const auto& keywords = obj.at("keywords");
+            require(keywords.is_array() && keywords.size() <= 32, "invalid keywords");
+            std::set<std::string> unique;
+            for (const auto& keyword : keywords) {
+                J wrapped = {{"keyword", keyword}};
+                auto s = text(wrapped, "keyword", 128);
+                require(unique.insert(s).second, "duplicate keyword");
+                a.keywords.push_back(std::move(s));
+            }
         }
         const auto& arts = obj.at("artifacts");
         require(arts.is_array() && !arts.empty() && arts.size() <= 2, "invalid artifacts");
@@ -311,12 +335,6 @@ void persist(int dir, const std::string& bytes) {
         unlinkat(dir, name.c_str(), 0);
         throw;
     }
-}
-std::string folded(std::string s) {
-    for (char& c : s)
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<char>(c + 'a' - 'A');
-    return s;
 }
 } // namespace
 namespace catalog_detail {
@@ -393,20 +411,6 @@ Catalog load(const std::filesystem::path& data, const std::filesystem::path& sta
 } // namespace catalog_detail
 Catalog loadCatalog(const std::filesystem::path& data, const std::filesystem::path& state) {
     return catalog_detail::load(data, state, catalog_detail::trustAnchor, catalog_detail::Clock::now());
-}
-bool matches(const App& app, const std::string& query, const std::string& category) {
-    if (!category.empty() && category != app.category)
-        return false;
-    auto q = folded(query);
-    const auto start = q.find_first_not_of(" \t\r\n");
-    if (start == std::string::npos)
-        return true;
-    q = q.substr(start, q.find_last_not_of(" \t\r\n") - start + 1);
-    for (const auto* value : {&app.appId, &app.nameEn, &app.nameZh, &app.publisher})
-        if (folded(*value).find(q) != std::string::npos)
-            return true;
-    return std::any_of(app.aliases.begin(), app.aliases.end(),
-                       [&](const auto& s) { return folded(s).find(q) != std::string::npos; });
 }
 const Artifact* artifactFor(const App& app, const std::string& arch) {
     auto it = std::find_if(app.artifacts.begin(), app.artifacts.end(),

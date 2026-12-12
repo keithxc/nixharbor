@@ -43,7 +43,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build qt6-base-dev qt6-qpa-plugins \
-            libssl-dev libcurl4-openssl-dev nlohmann-json3-dev \
+            libicu-dev libssl-dev libcurl4-openssl-dev nlohmann-json3-dev \
             fontconfig fonts-dejavu-core fonts-noto-cjk python3
           fc-cache -f
           test -n "$(fc-list :lang=en family)"
@@ -54,10 +54,10 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          brew install cmake ninja qt openssl@3 curl nlohmann-json
+          brew install cmake ninja qt icu4c openssl@3 curl nlohmann-json
           # CoreText supplies system English and Chinese fonts on the macOS runner.
           {
-            echo "CMAKE_PREFIX_PATH=$(brew --prefix qt):$(brew --prefix openssl@3):$(brew --prefix curl):$(brew --prefix nlohmann-json)"
+            echo "CMAKE_PREFIX_PATH=$(brew --prefix qt):$(brew --prefix icu4c):$(brew --prefix openssl@3):$(brew --prefix curl):$(brew --prefix nlohmann-json)"
             echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)"
           } >> "$GITHUB_ENV"
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "../core/store.h"
+#include "../core/bundle.h"
 #include "appearance.h"
 #include <QMainWindow>
 #include <functional>
@@ -32,6 +33,7 @@ struct Services {
     std::function<std::string(const Catalog&, const std::optional<MirrorCheck>&, const ProbeHistory&)> diagnostics;
     std::function<StorageUsage()> storageUsage;
     std::function<CleanupResult()> clearDownloadCache, removePreviousBackups;
+    std::function<void(const Catalog&, const std::string&, Region, bool, const std::string&)> installVerified;
 };
 Services productionServices();
 class StoreWindow : public QMainWindow {
@@ -44,6 +46,18 @@ class StoreWindow : public QMainWindow {
     void build();
     void render();
     void settings();
+    void filterControls(const Catalog&);
+    void resetFilters();
+    void restoreFocus(const QString&);
+    bool eventFilter(QObject*, QEvent*) override;
+    void bundleControls();
+    void chooseBundle(bool exporting);
+    void previewBundle(const QString&);
+    void showBundlePreview(const Bundle&, const RestorePlan&, const Catalog&);
+    void applyBundle(const Bundle&, std::set<std::string> consented, const RestorePlan& expected, const Catalog& previewCatalog);
+    void saveBundleFile(const QString&);
+    void bundleMessage(bool success, bool exporting);
+    void updateBundleProgress();
     void detail(const App&);
     void load();
     void refresh();
@@ -90,6 +104,10 @@ class StoreWindow : public QMainWindow {
     int updateTotal_{}, updated_{}, skipped_{};
     QStringList failedUpdates_;
     Region batchRegion_{Region::Auto};
+    QPointer<QWidget> bundleDialog_;
+    bool bundleBusy_{};
+    std::set<std::string> bundlePending_;
+    int bundleRestored_{}, bundleFailed_{}, bundleSkipped_{};
     QPointer<QWidget> consentBox_;
     QPointer<QWidget> diagnosticsDialog_;
     std::optional<MirrorCheck> latestCheck_;
@@ -107,10 +125,13 @@ class StoreWindow : public QMainWindow {
     std::jthread probeWorker_;
     std::shared_ptr<std::atomic_bool> alive_;
     bool zh_{}, loading_{}, polling_{}, catalogValid_{}, probing_{};
-    QString detailId_, probeAppId_, preferencesFile_;
+    QString detailId_, detailReturnPage_{"discover"}, probeAppId_, preferencesFile_;
     Region region_{Region::Auto};
     Appearance appearance_{Appearance::Auto};
-    QString page_{"discover"}, category_, query_, catalogError_, notice_;
+    struct Filters { QString query, category; };
+    Filters discoverFilters_, myAppsFilters_;
+    Filters& filters() { return page_ == "myapps" ? myAppsFilters_ : discoverFilters_; }
+    QString page_{"discover"}, catalogError_, notice_;
     QWidget* root_{};
     QVBoxLayout* body_{};
     QLineEdit* search_{};

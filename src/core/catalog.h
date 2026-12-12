@@ -23,6 +23,9 @@ struct App {
     std::vector<std::string> aliases;
     bool requiresConsent{};
     std::vector<Artifact> artifacts;
+    // Optional display/search metadata; absent in earlier signed v1 catalogs.
+    std::string summary, summaryEn, summaryZh;
+    std::vector<std::string> keywords;
     bool operator==(const App&) const = default;
 };
 struct Catalog {
