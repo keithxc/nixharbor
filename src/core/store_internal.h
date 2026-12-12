@@ -33,6 +33,7 @@ void safeDir(const fs::path&);
 fs::path resolveDir(const fs::path&);
 void atomicWrite(const fs::path&, const std::string&, const std::function<void()>& afterRename = {});
 std::string read(const fs::path&);
+Json parseState(const std::string&);
 void syncDir(const fs::path&);
 struct Lock {
     int fd{-1};
@@ -47,7 +48,14 @@ void pruneRoots(const fs::path&, const Json&, const std::string& lockedId = {});
 // Caller holds store.lock. Returns true only when a journal was recovered.
 bool recover(const fs::path&, const fs::path&);
 void transact(const fs::path& state, const fs::path& menu, Json next, const std::string& id,
-              const std::string* desktop, const Hooks&);
+              const std::string* desktop, const Hooks&, const char* operation = "install");
+// recentEvents/recordEvent require store.lock; recordFailure acquires it.
+// Recording is best effort and never changes the transaction result.
+Json safeVersion(const Json&);
+Json event(const std::string& id, const char* operation, const char* outcome, const Json& version);
+Json recentEvents(const fs::path&);
+void recordEvent(const fs::path&, const std::string& transaction, const Json&) noexcept;
+void recordFailure(const fs::path&, const std::string& id, const std::string& version, bool cancelled) noexcept;
 std::string desktopEntry(const std::string&, const fs::path&);
 fs::path menuDir();
 void cleanPersonal(const std::string&);

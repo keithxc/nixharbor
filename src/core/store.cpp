@@ -171,6 +171,8 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
             } catch (...) {
             } // Ambiguous I/O: retain roots and the journal for recovery.
         }
+        if (!committed)
+            recordFailure(state, app.appId, app.version, stop.stop_requested());
         status(job, committed ? TaskState::Installed :
                    stop.stop_requested() ? TaskState::Cancelled : TaskState::Paused,
                committed ? "" : e.what());
@@ -228,7 +230,7 @@ void Store::restorePrevious(const std::string& id, const std::string& expectedVe
     recover(impl->state, impl->menu);
     next["apps"][id] = restored;
     auto desktop = desktopEntry(id, fs::path(restored.at("root").get<std::string>()));
-    transact(impl->state, impl->menu, next, id, &desktop, impl->seam);
+    transact(impl->state, impl->menu, next, id, &desktop, impl->seam, "restore");
     std::lock_guard lock(impl->mutex);
     auto job = std::make_shared<Impl::Job>();
     job->task.state = TaskState::Installed;

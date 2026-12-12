@@ -116,7 +116,7 @@ Lock::~Lock() {
         close(fd);
     }
 }
-static Json parseState(const std::string& bytes) {
+Json parseState(const std::string& bytes) {
     std::vector<std::set<std::string>> keys;
     return Json::parse(bytes, [&](int depth, Json::parse_event_t event, Json& value) {
         if (depth > 16)
@@ -199,13 +199,16 @@ bool recover(const fs::path& state, const fs::path& menu) {
     auto target = desktopPath(menu, id);
     const auto current = manifest(state);
     // Validate the entire recovery record before touching any launcher or root.
-    if (!journal.is_object() || (journal.size() != 3 && journal.size() != 4) ||
+    if (!journal.is_object() || journal.size() < 3 || journal.size() > 5 ||
         !token(journal.at("transaction")) ||
         !(journal.at("desktop").is_null() || journal.at("desktop").is_string()) ||
-        (journal.size() == 4 && !journal.contains("previousRoot")) ||
         (journal.contains("previousRoot") && !journal.at("previousRoot").is_null() &&
          !rootPath(state, id, journal.at("previousRoot"))))
         throw std::runtime_error("Invalid transaction journal");
+    for (const auto& [key, value] : journal.items())
+        if (key != "id" && key != "transaction" && key != "desktop" &&
+            key != "previousRoot" && key != "diagnostic")
+            throw std::runtime_error("Unknown transaction field");
     safeDir(state / "roots");
     safeDir(menu);
     file_detail::plainFile(target);
@@ -233,12 +236,14 @@ bool recover(const fs::path& state, const fs::path& menu) {
             syncDir(menu);
         }
     }
+    if (current.at("transaction") == journal.at("transaction") && journal.contains("diagnostic"))
+        recordEvent(state, journal.at("transaction").get<std::string>(), journal.at("diagnostic"));
     fs::remove(file);
     syncDir(state);
     return true;
 }
 void transact(const fs::path& state, const fs::path& menu, Json next, const std::string& id,
-              const std::string* desktop, const Hooks& seam) {
+              const std::string* desktop, const Hooks& seam, const char* operation) {
     recover(state, menu);
     next["schema"] = 2;
     validateManifest(state, next);
@@ -250,6 +255,11 @@ void transact(const fs::path& state, const fs::path& menu, Json next, const std:
     std::string tx = nonce();
     Json journal{{"id", id}, {"transaction", tx}, {"desktop", nullptr}};
     const auto previous = manifest(state);
+    const auto op = desktop == nullptr ? "uninstall" :
+        std::string(operation) == "install" && previous.at("apps").contains(id) ? "upgrade" : operation;
+    const Json version = apps.contains(id) ? apps.at(id).at("version") :
+        previous.at("apps").contains(id) ? previous.at("apps").at(id).at("version") : Json(nullptr);
+    journal["diagnostic"] = event(id, op, "succeeded", version);
     if (previous.at("apps").contains(id))
         journal["previousRoot"] = previous.at("apps").at(id).at("root");
     auto unchanged = previous.at("apps"), proposed = next.at("apps");

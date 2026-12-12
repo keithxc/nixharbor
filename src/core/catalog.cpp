@@ -320,6 +320,25 @@ std::string folded(std::string s) {
 }
 } // namespace
 namespace catalog_detail {
+struct Verification {
+    std::uint64_t version;
+    std::vector<App> apps;
+    std::string sha256, keyId;
+    static void attest(Catalog& catalog, const std::string& hash, const PublicKey& key) {
+        catalog.verification_ = std::make_shared<const Verification>(Verification{
+            catalog.version, catalog.apps, hash,
+            digest(std::string(reinterpret_cast<const char*>(key.data()), key.size()))});
+    }
+    static std::optional<Identity> identity(const Catalog& catalog) {
+        const auto& receipt = catalog.verification_;
+        if (!receipt || receipt->version != catalog.version || receipt->apps != catalog.apps)
+            return std::nullopt;
+        return Identity{receipt->version, receipt->sha256, receipt->keyId};
+    }
+};
+std::optional<Identity> verifiedIdentity(const Catalog& catalog) {
+    return Verification::identity(catalog);
+}
 Catalog validateBytes(const std::string& bytes, Clock::time_point now) {
     require(bytes.size() <= 2 * 1024 * 1024, "catalog size limit exceeded");
     return validate(parse(bytes), floor<seconds>(now)).catalog;
@@ -368,6 +387,7 @@ Catalog load(const std::filesystem::path& data, const std::filesystem::path& sta
     J saved = {
         {"version", valid.catalog.version}, {"sha256", hash}, {"lastSeen", now.time_since_epoch().count()}};
     persist(stateFd.n, saved.dump() + "\n");
+    Verification::attest(valid.catalog, hash, key);
     return std::move(valid.catalog);
 }
 } // namespace catalog_detail

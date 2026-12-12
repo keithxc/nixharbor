@@ -1,4 +1,5 @@
 #include "core/store_internal.h"
+#include "core/catalog_internal.h"
 #include <openssl/evp.h>
 #include <algorithm>
 #include <atomic>
@@ -7,6 +8,7 @@
 #include <iostream>
 #include <sstream>
 #include <iomanip>
+#include <limits>
 #include <set>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -141,6 +143,7 @@ struct Fixture {
     }
 };
 #include "test_store_history.h"
+#include "test_store_diagnostics.h"
 } // namespace
 int main() {
     try {
@@ -398,6 +401,7 @@ int main() {
         }
 #endif
         storeHistoryTests();
+        storeDiagnosticsTests();
         std::cout << "Store tests passed; mock executor only; " << f.root << '\n';
         return 0;
     } catch (const std::exception& e) {
