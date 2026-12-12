@@ -22,10 +22,31 @@ void storeClosureTests() {
     setTestHooks(h);
     const auto currentFile = f.root / "closure-current.json", priorFile = f.root / "closure-prior.json";
     const auto infoFile = f.root / "closure-info.json", modeFile = f.root / "closure-mode";
-    atomicWrite(executable, "#!/bin/sh\nmode=$(/bin/cat '" + modeFile.string() + "')\n" +
-        "if [ \"$mode\" = fail ]; then exit 2; fi\nif [ \"$mode\" = slow ]; then sleep 20; fi\n" +
-        "case \"$*\" in\n*'store info'*) /bin/cat '" + infoFile.string() +
-        "';;\n*'" + a + "'*) /bin/cat '" + currentFile.string() + "';;\n*) /bin/cat '" + priorFile.string() + "';;\nesac\n");
+    // Nix sandboxes expose their shell through PATH; neither /bin/sh nor /bin/cat is required.
+    std::string shell;
+    std::istringstream search(getenv("PATH") ? getenv("PATH") : "");
+    std::string directory;
+    while (std::getline(search, directory, ':')) {
+        const auto candidate = fs::path(directory) / "sh";
+        std::error_code error;
+        if (!candidate.is_absolute() || access(candidate.c_str(), X_OK)) continue;
+        const auto resolved = fs::canonical(candidate, error).string();
+        if (!error && resolved.find_first_of(" \t\r\n") == std::string::npos) {
+            shell = resolved;
+            break;
+        }
+    }
+    if (shell.empty() && !access("/bin/sh", X_OK)) shell = "/bin/sh";
+    check(!shell.empty(), "POSIX shell unavailable for closure fixture");
+    const auto slowFifo = f.root / "closure-slow";
+    check(::mkfifo(slowFifo.c_str(), 0600) == 0, "closure timeout fixture FIFO unavailable");
+    atomicWrite(executable, "#!" + shell + "\n" +
+        "base=${0%/*}\nmode=\nIFS= read -r mode < \"$base/closure-mode\" || [ -n \"$mode\" ] || exit 2\n" +
+        "if [ \"$mode\" = fail ]; then exit 2; fi\n" +
+        "if [ \"$mode\" = slow ]; then IFS= read -r unused < \"$base/closure-slow\"; exit 2; fi\n" +
+        "emit() {\n  while IFS= read -r line || [ -n \"$line\" ]; do printf '%s\\n' \"$line\"; done < \"$1\"\n}\n" +
+        "case \"$*\" in\n*'store info'*) emit \"$base/closure-info.json\";;\n*'" + a +
+        "'*) emit \"$base/closure-current.json\";;\n*) emit \"$base/closure-prior.json\";;\nesac\n");
     chmod(executable.c_str(), 0700);
     atomicWrite(modeFile, "normal");
     auto script = [&](const std::string& current, const std::string& prior) {
@@ -71,6 +92,8 @@ void storeClosureTests() {
     check(!store.storageUsage().activeClosureBytes, "unverified relocated store mapping accepted");
     atomicWrite(modeFile, "slow");
     const auto start = std::chrono::steady_clock::now();
-    check(!store.storageUsage().activeClosureBytes && std::chrono::steady_clock::now() - start < std::chrono::seconds(5),
-          "Nix accounting time bound failed");
+    const auto slowUsage = store.storageUsage();
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    check(!slowUsage.activeClosureBytes && elapsed >= std::chrono::seconds(2) && elapsed < std::chrono::seconds(5),
+          "Nix accounting did not time out its blocked fixture within the expected bound");
 }
