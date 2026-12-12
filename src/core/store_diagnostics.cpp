@@ -155,8 +155,10 @@ std::string Store::diagnostics(const Catalog& catalog, const std::optional<Mirro
         Lock guard(impl->state / "store.lock");
         Json installed = nullptr;
         try {
-            recover(impl->state, impl->menu);
+            const bool recovered = recover(impl->state, impl->menu);
             const auto current = manifest(impl->state);
+            if (recovered)
+                pruneRoots(impl->state, current);
             Json entries = Json::array();
             for (const auto& [id, entry] : current.at("apps").items())
                 entries.push_back(Json{{"appId", id}, {"version", safeVersion(entry.at("version"))},

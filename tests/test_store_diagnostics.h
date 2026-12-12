@@ -235,24 +235,76 @@ void diagnosticsJobHistoryTests() {
 void diagnosticsCrashAndIoTests() {
     for (const auto* stage : {"manifest-renamed", "manifest-written"}) {
         Fixture f;
+        std::string firstRoot, secondRoot;
+        Json second;
+        {
+            Store setup(f.state, f.cache);
+            installVersion(setup, f, "1.0.0");
+            firstRoot = manifest(f.state).at("apps").at("vlc").at("root").get<std::string>();
+            installVersion(setup, f, "2.0.0");
+            second = manifest(f.state).at("apps").at("vlc");
+            secondRoot = second.at("root").get<std::string>();
+        }
+        Store live(f.state, f.cache);
+        const auto baseline = report(live).at("transactions");
+        const auto baselineHistoryBytes = read(f.state / "diagnostic-history.json");
+        check(baseline.size() == 2, "diagnostics crash baseline history missing");
         f.crashStage = stage;
         auto child = fork();
         check(child >= 0, "diagnostics crash fork failed");
         if (!child) {
             Store store(f.state, f.cache);
-            installVersion(store, f, "1.0.0");
+            installVersion(store, f, "3.0.0");
             _exit(5);
         }
         int result{};
         check(waitpid(child, &result, 0) == child && WIFEXITED(result) && WEXITSTATUS(result) == 77,
               "diagnostics commit crash checkpoint missing");
         f.crashStage.clear();
-        {
-            Store recovered(f.state, f.cache);
-            check(report(recovered).at("transactions").size() == 1, "committed crash lost durable history");
+        // Only raw readers run here: diagnostics must be the first recovery trigger.
+        const auto committedBytes = read(f.state / "installed.json");
+        const auto committed = manifest(f.state);
+        const auto& current = committed.at("apps").at("vlc");
+        second.erase("previous");
+        check(current.at("version") == "3.0.0" && current.at("previous") == second &&
+                  current.at("previous").at("root") == secondRoot,
+              "crashed upgrade did not commit current and fallback versions");
+        const auto thirdRoot = current.at("root").get<std::string>();
+        const auto journal = Json::parse(read(f.state / "transaction.json"));
+        check(journal.size() == 5 && journal.at("id") == "vlc" &&
+                  journal.at("transaction") == committed.at("transaction") &&
+                  journal.at("previousRoot") == secondRoot &&
+                  journal.at("desktop") == desktopEntry("vlc", secondRoot) &&
+                  journal.at("diagnostic").at("operation") == "upgrade" &&
+                  journal.at("diagnostic").at("outcome") == "succeeded" &&
+                  journal.at("diagnostic").at("version") == "3.0.0",
+              "crash did not leave a committed upgrade journal");
+        check(fs::is_symlink(fs::symlink_status(firstRoot)) &&
+                  fs::is_symlink(fs::symlink_status(secondRoot)) &&
+                  fs::is_symlink(fs::symlink_status(thirdRoot)) &&
+                  read(f.state / "diagnostic-history.json") == baselineHistoryBytes,
+              "crash did not preserve obsolete root and pending diagnostic event");
+        const auto value = report(live);
+        const auto history = value.at("transactions");
+        check(value.at("installed") == Json::array({Json{{"appId", "vlc"}, {"version", "3.0.0"},
+                                                       {"previousVersion", "2.0.0"}}}) &&
+                  history.size() == 3 && Json::array({history[0], history[1]}) == baseline &&
+                  history[2].at("appId") == "vlc" && history[2].at("operation") == "upgrade" &&
+                  history[2].at("outcome") == "succeeded" && history[2].at("version") == "3.0.0",
+              "live diagnostics lost committed versions or duplicated upgrade history");
+        const auto historyBytes = read(f.state / "diagnostic-history.json");
+        for (int repeat = 0; repeat < 3; ++repeat) {
+            const auto repeated = repeat == 0 ? value : report(live);
+            check(repeated.at("installed") == value.at("installed") &&
+                      repeated.at("transactions") == history &&
+                      read(f.state / "diagnostic-history.json") == historyBytes,
+                  "repeated diagnostics changed recovered state or history");
+            check(!fs::exists(f.state / "transaction.json") &&
+                      !fs::exists(fs::symlink_status(firstRoot)) &&
+                      read(f.state / "installed.json") == committedBytes && manifest(f.state) == committed,
+                  "diagnostics recovery left journal, obsolete root, or changed committed manifest");
+            exactRoots(f);
         }
-        Store second(f.state, f.cache);
-        check(report(second).at("transactions").size() == 1, "recovery duplicated committed history");
     }
     Fixture f;
     Store store(f.state, f.cache);
