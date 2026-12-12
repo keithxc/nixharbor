@@ -1,6 +1,6 @@
 # Store 内置配方
 
-仅接受 vlc、wechat、qq、gimp、inkscape、alacritty。Nixpkgs 固定为编译时
+可安装的十二款应用及其固定属性、类别和配方路径列在 [catalog-policy.nix](catalog-policy.nix)。Nixpkgs 固定为编译时
 `NH_NIXPKGS_REV`，由共用的 `nixpkgs.nix` 同时锁定 revision 和上游 narHash，
 通过带固定内容摘要的 `builtins.fetchTarball` 复用名为 `source` 的完整树。
 当前树为 `/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source`。
@@ -22,14 +22,13 @@ Nixpkgs 的 appimageTools 包装。未实机验证厂商新版本的依赖完整
 每个构建使用用户状态目录 roots 下的唯一 out-link，成功后才提交 installed.json。
 桌面项与清单通过 fsync、原子 rename、事务日志及 flock 协同提交和恢复；失败
 更新在提交前失败时保留上一版本；manifest rename 后异常也保留已提交 root。
-成功更新持久化后释放上一版本的 gcroot，恢复日志也会完成该清理。
-卸载仅移除该应用自己的 gcroot
+成功更新后保留当前版本和上一版本的 GC root。“恢复上一版本”通过同一套事务提交旧版入口与清单，保留个人配置和数据。
+卸载仅移除该应用自己的 GC root
 符号链接，不调用 Nix GC、不修改系统/profile。打开应用直接执行已安装的固定
 bin 路径，并与构建分开管理进程寿命。
 
-默认卸载保留个人数据。显式清理仅针对 XDG_CONFIG_HOME、XDG_CACHE_HOME 中的
-vlc / WeChat / QQ / GIMP / inkscape / alacritty 对应目录，拒绝符号链接；
-不删除聊天文档、下载目录或未知厂商数据位置。桌面项写入 XDG_DATA_HOME/applications。
+默认卸载保留个人数据。用户显式选择清理时，后端逐项核对该应用允许删除的目录和路径，拒绝符号链接。
+桌面项写入 XDG_DATA_HOME/applications。
 正常的 HOME/XDG/state 目录符号链接在建立管理边界时解析，个人数据的应用目录
 本身为符号链接时仍拒绝显式清理。
 

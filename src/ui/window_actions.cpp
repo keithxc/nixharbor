@@ -114,7 +114,7 @@ void StoreWindow::settings() {
     label->setToolTip(catalogError_);
     body_->addWidget(label);
     action(tr("Check collection again", "重新检查应用目录"), "reload_catalog", body_, this,
-           [this] { load(); });
+           [this] { load(); })->setEnabled(!updating_);
     body_->addStretch();
 }
 void StoreWindow::detail(const App& app) {
@@ -142,15 +142,17 @@ void StoreWindow::detail(const App& app) {
                         error(e);
                 });
         });
-        action(tr("Uninstall", "卸载"), "detail_remove", body_, this, [this, id = app.appId] { remove(id); });
+        action(tr("Uninstall", "卸载"), "detail_remove", body_, this, [this, id = app.appId] { remove(id); })
+            ->setEnabled(canChange(app.appId));
         body_->addWidget(text(tr("Uninstall keeps personal files.", "卸载保留个人文件。"), "muted"));
         if (!cleanupName(app.appId).isEmpty())
             action(tr("Uninstall and clear settings/cache…", "卸载并清理设置/缓存…"), "detail_clear", body_,
-                   this, [this, id = app.appId] { remove(id, true); });
+                   this, [this, id = app.appId] { remove(id, true); })
+                ->setEnabled(canChange(app.appId));
     } else {
         auto* b = action(tr("Install", "安装"), "detail_install", body_, this, [this, app] { install(app); });
         auto it = tasks_.find(app.appId);
-        b->setEnabled(catalogValid_ && artifactFor(app, hostArch()) &&
+        b->setEnabled(canChange(app.appId) && catalogValid_ && artifactFor(app, hostArch()) &&
                       (it == tasks_.end() || it->second.state != TaskState::Running));
     }
     probeControls(app);
@@ -254,11 +256,18 @@ void StoreWindow::probe(const App& app) {
         });
 }
 void StoreWindow::install(const App& app) {
-    auto proceed = [this, app] {
+    if (!canChange(app.appId))
+        return;
+    starting_.insert(app.appId);
+    requestConsent(app, [this, app](bool accepted) {
+        if (!accepted) {
+            starting_.erase(app.appId);
+            render();
+            return;
+        }
         auto fn = api_.install;
         auto region = region_;
-        // Disable repeated clicks immediately; authoritative progress follows from Store.
-        tasks_[app.appId] = {TaskState::Running, 0, 0, {}};
+        // starting_ disables repeat clicks. Cancellation becomes available after submission.
         if (page_ == "detail") {
             page_ = "myapps";
             build();
@@ -266,16 +275,20 @@ void StoreWindow::install(const App& app) {
             render();
         run([fn, app, region] { fn(app, region); },
             [this, id = app.appId](QString e) {
-                if (!e.isEmpty()) {
-                    tasks_[id] = {TaskState::Paused, 0, 0, e.toStdString()};
-                    render();
+                starting_.erase(id);
+                ++taskRevision_; // Discard a poll that began before this job was registered.
+                tasks_[id] = e.isEmpty() ? Task{TaskState::Running, 0, 0, {}}
+                                         : Task{TaskState::Paused, 0, 0, e.toStdString()};
+                render();
+                if (!e.isEmpty())
                     error(e);
-                }
                 refresh();
             });
-    };
+    });
+}
+void StoreWindow::requestConsent(const App& app, std::function<void(bool)> done) {
     if (!app.requiresConsent) {
-        proceed();
+        done(true);
         return;
     }
     auto* box = new QMessageBox(QMessageBox::Question, tr("Publisher terms", "发布者条款"),
@@ -300,9 +313,10 @@ void StoreWindow::install(const App& app) {
     auto* accept = box->addButton(tr("Agree and install", "同意并安装"), QMessageBox::AcceptRole);
     box->addButton(tr("Cancel", "取消"), QMessageBox::RejectRole);
     box->setAttribute(Qt::WA_DeleteOnClose);
-    connect(box, &QMessageBox::finished, this, [box, accept, proceed](int) {
-        if (box->clickedButton() == accept)
-            proceed();
+    if (updating_)
+        consentBox_ = box;
+    connect(box, &QMessageBox::finished, this, [box, accept, done](int) {
+        done(box->clickedButton() == accept);
     });
     box->open();
     if (!terms.isEmpty()) {
@@ -317,6 +331,8 @@ void StoreWindow::install(const App& app) {
     }
 }
 void StoreWindow::remove(const std::string& id, bool clearSettings) {
+    if (!canChange(id))
+        return;
     if (clearSettings) {
         const auto name = cleanupName(id);
         if (name.isEmpty())

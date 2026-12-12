@@ -6,6 +6,10 @@
 #include <memory>
 #include <thread>
 #include <atomic>
+#include <deque>
+#include <set>
+#include <QStringList>
+#include <QPointer>
 class QVBoxLayout;
 class QLineEdit;
 class QLabel;
@@ -22,6 +26,8 @@ struct Services {
     std::function<std::vector<Probe>(const Artifact&, Region, std::stop_token)> probe;
     // Tests supply an explicit file because macOS ignores HOME for standard paths.
     std::filesystem::path preferencesFile;
+    std::function<std::map<std::string, std::string>()> previousVersions;
+    std::function<void(const std::string&, const std::string& expectedVersion)> restorePrevious;
 };
 Services productionServices();
 class StoreWindow : public QMainWindow {
@@ -38,6 +44,14 @@ class StoreWindow : public QMainWindow {
     void load();
     void refresh();
     void install(const App&);
+    void requestConsent(const App&, std::function<void(bool)>);
+    bool canUpdate(const App&) const;
+    bool canChange(const std::string&) const;
+    void updateBanner();
+    void startUpdates();
+    void nextUpdate();
+    void stopUpdates();
+    void confirmRestore(const App&);
     void remove(const std::string&, bool clearSettings = false);
     void probeControls(const App&);
     void probe(const App&);
@@ -48,6 +62,17 @@ class StoreWindow : public QMainWindow {
     Catalog catalog_;
     std::map<std::string, std::string> installed_;
     std::map<std::string, Task> tasks_;
+    std::map<std::string, std::string> previous_;
+    std::set<std::string> restoring_, starting_;
+    std::uint64_t taskRevision_{};
+    std::deque<App> updateQueue_;
+    std::string activeUpdate_;
+    std::stop_source batchStop_;
+    bool updating_{};
+    int updateTotal_{}, updated_{}, skipped_{};
+    QStringList failedUpdates_;
+    Region batchRegion_{Region::Auto};
+    QPointer<QWidget> consentBox_;
     struct Worker {
         std::shared_ptr<std::atomic_bool> finished;
         std::jthread thread;

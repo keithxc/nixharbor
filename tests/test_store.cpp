@@ -7,6 +7,7 @@
 #include <iostream>
 #include <sstream>
 #include <iomanip>
+#include <set>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -39,6 +40,9 @@ struct Fixture {
     fs::path root, artifact, state, cache, menu;
     std::atomic<int> builds{}, fetches{}, launches{};
     std::atomic<bool> failBuild{}, failTransaction{}, failAfterRename{}, block{}, badBytes{};
+    std::atomic<bool> blockRoot{}, rootReady{}, failAfterRoot{}, crashAfterRoot{};
+    std::atomic<bool> blockAppLock{}, appLocked{};
+    std::string faultStage, crashStage;
     std::mutex mutex;
     std::vector<std::string> lastArgs, lastLaunch;
     Fixture() {
@@ -72,7 +76,7 @@ struct Fixture {
             return artifact;
         };
         h.execute = [this](const std::vector<std::string>& args, std::stop_token, bool detached) {
-            std::lock_guard guard(mutex);
+            std::unique_lock guard(mutex);
             if (detached) {
                 ++launches;
                 lastLaunch = args;
@@ -94,8 +98,25 @@ struct Fixture {
             atomicWrite(target / "bin" / spec(id).bin, "test launcher");
             chmod((target / "bin" / spec(id).bin).c_str(), 0700);
             fs::create_directory_symlink(target, output);
+            guard.unlock();
+            rootReady = true;
+            if (crashAfterRoot)
+                _exit(78);
+            while (blockRoot && id == "vlc")
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            if (failAfterRoot)
+                throw std::runtime_error("Build failed after creating out-link");
         };
         h.checkpoint = [this](const std::string& stage) {
+            if (stage == "app-locked") {
+                appLocked = true;
+                while (blockAppLock)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            if (stage == crashStage)
+                _exit(77);
+            if (stage == faultStage)
+                throw std::runtime_error("Controlled stage fault");
             if ((failTransaction && stage == "desktop-written") ||
                 (failAfterRename && stage == "manifest-renamed"))
                 throw std::runtime_error("Controlled transaction fault");
@@ -119,6 +140,7 @@ struct Fixture {
         setTestHooks({});
     }
 };
+#include "test_store_history.h"
 } // namespace
 int main() {
     try {
@@ -195,16 +217,20 @@ int main() {
             store.install(f.app("vlc", "2"), Region::Global);
             check(wait(store, "vlc").state == TaskState::Installed, "retry failed");
             check(store.installed().at("vlc") == "2", "retry version missing");
-            check(!fs::exists(fs::symlink_status(originalRoot)),
-                  "successful update retained previous GC root");
+            check(fs::is_symlink(fs::symlink_status(originalRoot)) &&
+                      store.previousVersions().at("vlc") == "1",
+                  "successful update lost previous GC root");
             auto secondRoot = manifest(f.state).at("apps").at("vlc").at("root").get<std::string>();
             f.failAfterRename = true;
             store.install(f.app("vlc", "3"), Region::Global);
-            check(wait(store, "vlc").state == TaskState::Paused, "post-rename fault not observed");
+            check(wait(store, "vlc").state == TaskState::Installed, "committed task not installed");
             auto committedRoot = manifest(f.state).at("apps").at("vlc").at("root").get<std::string>();
             check(store.installed().at("vlc") == "3" && fs::is_directory(committedRoot),
                   "post-rename fault removed committed root");
-            check(!fs::exists(fs::symlink_status(secondRoot)), "post-rename recovery retained old root");
+            check(fs::is_symlink(fs::symlink_status(secondRoot)) &&
+                      store.previousVersions().at("vlc") == "2" &&
+                      !fs::exists(fs::symlink_status(originalRoot)),
+                  "post-rename recovery did not retain exactly one previous root");
             store.open("vlc");
             f.failAfterRename = false;
             auto missingRoot = manifest(f.state)["apps"]["vlc"]["root"].get<std::string>();
@@ -371,6 +397,7 @@ int main() {
                   "unsupported platform feedback missing");
         }
 #endif
+        storeHistoryTests();
         std::cout << "Store tests passed; mock executor only; " << f.root << '\n';
         return 0;
     } catch (const std::exception& e) {

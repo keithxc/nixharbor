@@ -149,7 +149,13 @@ const std::map<std::string, std::pair<std::string, std::string>> recipes = {
     {"qq", {"communication", "pkgs/by-name/qq/qq/package.nix"}},
     {"gimp", {"graphics", "pkgs/applications/graphics/gimp/default.nix"}},
     {"inkscape", {"graphics", "pkgs/applications/graphics/inkscape/default.nix"}},
-    {"alacritty", {"utilities", "pkgs/by-name/al/alacritty/package.nix"}}};
+    {"alacritty", {"utilities", "pkgs/by-name/al/alacritty/package.nix"}},
+    {"firefox", {"internet", "pkgs/applications/networking/browsers/firefox/wrapper.nix"}},
+    {"libreoffice", {"office", "pkgs/applications/office/libreoffice/default.nix"}},
+    {"vscodium", {"development", "pkgs/applications/editors/vscode/vscodium.nix"}},
+    {"obs-studio", {"media", "pkgs/applications/video/obs-studio/default.nix"}},
+    {"audacity", {"media", "pkgs/by-name/au/audacity/package.nix"}},
+    {"thunderbird", {"communication", "pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"}}};
 void url(const std::string& s) {
     require(s.size() <= 2048 && pattern(s, "https://[a-z0-9]+([.-][a-z0-9]+)*(/[A-Za-z0-9_./"
                                            "~!$&'()*+,;=:@%-]*)?(\\?[A-Za-z0-9_./~!$&'()*+,;=:@%?-]*)?"),
@@ -214,7 +220,7 @@ Validated validate(const J& root, sys_seconds now) {
     require(v.issued <= now && v.expires > now && v.expires > v.issued && v.expires - v.issued <= days{366},
             "catalog not yet valid, expired or excessive lifetime");
     const auto& apps = root.at("apps");
-    require(apps.is_array() && !apps.empty() && apps.size() <= 6, "invalid apps list");
+    require(apps.is_array() && !apps.empty() && apps.size() <= recipes.size(), "invalid apps list");
     std::set<std::string> ids;
     for (const auto& obj : apps) {
         fields(obj, {"appId", "nameEn", "nameZh", "publisher", "version", "category", "license",

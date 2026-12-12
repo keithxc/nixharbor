@@ -38,7 +38,7 @@
     "apps": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 6,
+      "maxItems": 12,
       "items": {
         "$ref": "#/$defs/app"
       },
@@ -108,6 +108,72 @@
           },
           "minContains": 0,
           "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "appId": {
+                "const": "firefox"
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "appId": {
+                "const": "libreoffice"
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "appId": {
+                "const": "vscodium"
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "appId": {
+                "const": "obs-studio"
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "appId": {
+                "const": "audacity"
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "appId": {
+                "const": "thunderbird"
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
         }
       ]
     }
@@ -138,7 +204,13 @@
             "qq",
             "gimp",
             "inkscape",
-            "alacritty"
+            "alacritty",
+            "firefox",
+            "libreoffice",
+            "vscodium",
+            "obs-studio",
+            "audacity",
+            "thunderbird"
           ]
         },
         "nameEn": {
@@ -168,7 +240,10 @@
             "media",
             "communication",
             "graphics",
-            "utilities"
+            "utilities",
+            "internet",
+            "office",
+            "development"
           ]
         },
         "license": {
@@ -923,6 +998,594 @@
                             "enum": [
                               "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix",
                               "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  },
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "appId": {
+                "const": "firefox"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "internet"
+              },
+              "artifacts": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  },
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "appId": {
+                "const": "libreoffice"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "office"
+              },
+              "artifacts": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  },
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "appId": {
+                "const": "vscodium"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "development"
+              },
+              "artifacts": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  },
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "appId": {
+                "const": "obs-studio"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "media"
+              },
+              "artifacts": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  },
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "appId": {
+                "const": "audacity"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "media"
+              },
+              "artifacts": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  },
+                  {
+                    "contains": {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        }
+                      }
+                    },
+                    "maxContains": 1,
+                    "minContains": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "appId": {
+                "const": "thunderbird"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "communication"
+              },
+              "artifacts": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "x86_64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "arch": {
+                          "const": "aarch64-linux"
+                        },
+                        "recipeType": {
+                          "const": "nixpkgs-attr"
+                        },
+                        "cn": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"
+                            ]
+                          }
+                        },
+                        "global": {
+                          "items": {
+                            "enum": [
+                              "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+                              "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"
                             ]
                           }
                         }

@@ -58,6 +58,17 @@ void checkLanguage(const QString& language, const QString& appearance, const QSt
         return false;
     };
     awaitUi([&] { return visibleCard("vlc") && visibleCard("qq") && visibleCard("wechat"); });
+    // Production services load the shipped signed catalog: every Wave11 app gets a row.
+    for (const auto* id : {"vlc", "wechat", "qq", "gimp", "inkscape", "alacritty", "firefox", "libreoffice",
+                           "vscodium", "obs-studio", "audacity", "thunderbird"})
+        require(visibleCard(id), "Signed catalog app missing from the production storefront");
+    window.findChild<QPushButton*>("settings")->click();
+    awaitUi([&] {
+        const auto* status = window.findChild<QLabel*>("catalog_status");
+        return status && status->isVisible() && status->text().contains(QRegularExpression("\\b12 "));
+    });
+    window.findChild<QPushButton*>("discover")->click();
+    awaitUi([&] { return visibleCard("thunderbird"); });
     auto* discover = window.findChild<QPushButton*>("discover");
     require(discover && (language == "en" ? discover->text() == "Discover"
                                           : discover->text().contains(QRegularExpression("[\\p{Han}]"))),

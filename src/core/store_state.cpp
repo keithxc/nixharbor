@@ -77,7 +77,9 @@ void atomicWrite(const fs::path& path, const std::string& bytes, const std::func
 std::string read(const fs::path& path) {
     return file_detail::read(path, 1024 * 1024);
 }
-Lock::Lock(const fs::path& path, std::stop_token stop) {
+Lock::Lock(const fs::path& path, std::stop_token stop, bool wait) {
+    if (stop.stop_requested())
+        throw std::runtime_error("Cancelled");
     fd = file_detail::openFile(path, O_CREAT | O_RDWR);
     if (fd < 0)
         throw std::runtime_error("Cannot open store lock: " + path.string() + ": " + std::to_string(errno));
@@ -94,7 +96,18 @@ Lock::Lock(const fs::path& path, std::stop_token stop) {
             fd = -1;
             throw std::runtime_error("Cancelled or lock unavailable");
         }
+        if (!wait) {
+            close(fd);
+            fd = -1;
+            return;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    if (stop.stop_requested()) {
+        flock(fd, LOCK_UN);
+        close(fd);
+        fd = -1;
+        throw std::runtime_error("Cancelled");
     }
 }
 Lock::~Lock() {
@@ -126,7 +139,7 @@ static bool token(const Json& value, bool empty = false) {
            s.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.+_-") ==
                std::string::npos;
 }
-static bool rootPath(const fs::path& state, const std::string& id, const Json& value) {
+bool rootPath(const fs::path& state, const std::string& id, const Json& value) {
     if (!value.is_string())
         return false;
     const auto text = value.get<std::string>();
@@ -135,53 +148,52 @@ static bool rootPath(const fs::path& state, const std::string& id, const Json& v
            path.lexically_normal() == path && path.filename().string().starts_with(id + "-") &&
            path.filename().string().size() > id.size() + 1 && token(Json(path.filename().string()));
 }
-Json manifest(const fs::path& state) {
-    file_detail::plainFile(state / "installed.json");
-    if (!fs::exists(state / "installed.json"))
-        return Json{{"schema", 1}, {"transaction", ""}, {"apps", Json::object()}};
-    auto value = parseState(read(state / "installed.json"));
-    if (!value.is_object() || value.size() != 3 || value.at("schema") != 1 ||
+void validateManifest(const fs::path& state, const Json& value) {
+    if (!value.is_object() || value.size() != 3 || !value.at("schema").is_number_integer() ||
+        (value.at("schema") != 1 && value.at("schema") != 2) ||
         !token(value.at("transaction"), true) || !value.at("apps").is_object() ||
-        value.at("apps").size() > 6)
+        value.at("apps").size() > specs().size())
         throw std::runtime_error("Invalid installed manifest");
-    for (auto& [id, entry] : value.at("apps").items()) {
-        spec(id);
-        if (!entry.is_object() || entry.size() != 3 || !rootPath(state, id, entry.at("root")) ||
-            !token(entry.at("version")) || !entry.at("recipe").is_string())
+    std::set<std::string> roots;
+    auto validateEntry = [&](const std::string& id, const Json& entry, bool history) {
+        if (!entry.is_object() ||
+            (entry.size() != 3 && !(history && entry.size() == 4 && entry.contains("previous"))) ||
+            !rootPath(state, id, entry.at("root")) || !token(entry.at("version")) ||
+            !entry.at("recipe").is_string() || !roots.insert(entry.at("root").get<std::string>()).second)
             throw std::runtime_error("Invalid installed root");
         const auto recipe = entry.at("recipe").get<std::string>();
         if (recipe != "nixpkgs-attr" &&
             !((id == "wechat" || id == "qq") &&
               (recipe == "verified-deb-wrap" || recipe == "verified-appimage-wrap")))
             throw std::runtime_error("Invalid installed recipe");
+    };
+    for (const auto& [id, entry] : value.at("apps").items()) {
+        spec(id);
+        validateEntry(id, entry, value.at("schema") == 2);
+        if (entry.contains("previous")) {
+            validateEntry(id, entry.at("previous"), false);
+            if (entry.at("previous").at("version") == entry.at("version"))
+                throw std::runtime_error("Previous version must differ from current version");
+        }
     }
+}
+Json manifest(const fs::path& state) {
+    file_detail::plainFile(state / "installed.json");
+    if (!fs::exists(state / "installed.json"))
+        return Json{{"schema", 2}, {"transaction", ""}, {"apps", Json::object()}};
+    auto value = parseState(read(state / "installed.json"));
+    validateManifest(state, value);
     return value;
 }
 static fs::path desktopPath(const fs::path& menu, const std::string& id) {
     spec(id);
     return menu / ("nixharbor-" + id + ".desktop");
 }
-static void releasePreviousRoot(const fs::path& state, const Json& journal, const Json& current) {
-    if (!journal.contains("previousRoot") || journal.at("previousRoot").is_null())
-        return;
-    auto id = journal.at("id").get<std::string>();
-    auto root = fs::path(journal.at("previousRoot").get<std::string>());
-    if (root.parent_path() != state / "roots" || root.lexically_normal() != root ||
-        !root.filename().string().starts_with(id + "-"))
-        throw std::runtime_error("Invalid retired root");
-    // Keep the manifest alive while iterating its items; never iterate a temporary.
-    for (const auto& [app, entry] : current.at("apps").items())
-        if (entry.at("root") == root.string())
-            return;
-    if (fs::is_symlink(fs::symlink_status(root)))
-        fs::remove(root);
-    syncDir(state / "roots");
-}
-void recover(const fs::path& state, const fs::path& menu) {
+bool recover(const fs::path& state, const fs::path& menu) {
     auto file = state / "transaction.json";
     file_detail::plainFile(file);
     if (!fs::exists(file))
-        return;
+        return false;
     auto journal = parseState(read(file));
     const auto id = journal.at("id").get<std::string>();
     auto target = desktopPath(menu, id);
@@ -194,6 +206,8 @@ void recover(const fs::path& state, const fs::path& menu) {
         (journal.contains("previousRoot") && !journal.at("previousRoot").is_null() &&
          !rootPath(state, id, journal.at("previousRoot"))))
         throw std::runtime_error("Invalid transaction journal");
+    safeDir(state / "roots");
+    safeDir(menu);
     file_detail::plainFile(target);
     if (current.at("transaction") != journal.at("transaction")) {
         const auto& apps = current.at("apps");
@@ -208,23 +222,41 @@ void recover(const fs::path& state, const fs::path& menu) {
         } else
             atomicWrite(target, journal.at("desktop").get<std::string>());
     } else {
-        // A manifest rename may have succeeded before fsync failed. Make it
-        // durable before releasing the old GC root or deleting the journal.
+        // The visible manifest is the commit point, including rename-before-fsync failures.
+        // Recreate its launcher before releasing roots or consuming the journal.
         syncDir(state);
-        releasePreviousRoot(state, journal, current);
+        if (current.at("apps").contains(id))
+            atomicWrite(target, desktopEntry(id, fs::path(current.at("apps").at(id).at("root")
+                                                             .get<std::string>())));
+        else {
+            fs::remove(target);
+            syncDir(menu);
+        }
     }
     fs::remove(file);
     syncDir(state);
+    return true;
 }
 void transact(const fs::path& state, const fs::path& menu, Json next, const std::string& id,
               const std::string* desktop, const Hooks& seam) {
     recover(state, menu);
+    next["schema"] = 2;
+    validateManifest(state, next);
     auto target = desktopPath(menu, id);
+    const auto& apps = next.at("apps");
+    if ((desktop == nullptr) != !apps.contains(id) ||
+        (desktop && *desktop != desktopEntry(id, fs::path(apps.at(id).at("root").get<std::string>()))))
+        throw std::runtime_error("Transaction launcher does not match manifest");
     std::string tx = nonce();
     Json journal{{"id", id}, {"transaction", tx}, {"desktop", nullptr}};
     const auto previous = manifest(state);
     if (previous.at("apps").contains(id))
         journal["previousRoot"] = previous.at("apps").at(id).at("root");
+    auto unchanged = previous.at("apps"), proposed = next.at("apps");
+    unchanged.erase(id);
+    proposed.erase(id);
+    if (unchanged != proposed)
+        throw std::runtime_error("Transaction changed another application");
     file_detail::plainFile(target);
     if (fs::exists(target)) {
         auto oldDesktop = read(target);
@@ -233,10 +265,15 @@ void transact(const fs::path& state, const fs::path& menu, Json next, const std:
             throw std::runtime_error("Existing launcher conflicts with managed application");
         journal["desktop"] = std::move(oldDesktop);
     }
-    atomicWrite(state / "transaction.json", journal.dump());
     try {
+        atomicWrite(state / "transaction.json", journal.dump());
+        if (seam.checkpoint)
+            seam.checkpoint("journal-written");
         if (desktop)
-            atomicWrite(target, *desktop);
+            atomicWrite(target, *desktop, [&] {
+                if (seam.checkpoint)
+                    seam.checkpoint("desktop-renamed");
+            });
         else {
             fs::remove(target);
             syncDir(menu);
@@ -253,11 +290,16 @@ void transact(const fs::path& state, const fs::path& menu, Json next, const std:
     } catch (...) {
         try {
             recover(state, menu);
+            const auto current = manifest(state);
+            pruneRoots(state, current, id);
+            if (current.at("transaction") == tx)
+                return;
         } catch (...) {
         } // Leave journal/root for retry on I/O failure.
         throw;
     }
     recover(state, menu);
+    pruneRoots(state, manifest(state), id);
 }
 static fs::path envDir(const char* key, const fs::path& fallback) {
     auto* value = getenv(key);
@@ -298,19 +340,40 @@ std::string desktopEntry(const std::string& id, const fs::path& root) {
 }
 void cleanPersonal(const std::string& id) {
     spec(id);
-    // Only known config/cache names, never Documents, downloads, or arbitrary catalog paths.
+    // Preserve the original six config/cache cleanup options. New apps have
+    // no extra cleanup target unless explicitly audited here; profiles stay intact.
     static const std::map<std::string, std::string> names{
         {"vlc", "vlc"},   {"wechat", "WeChat"},     {"qq", "QQ"},
         {"gimp", "GIMP"}, {"inkscape", "inkscape"}, {"alacritty", "alacritty"}};
-    for (auto base :
-         {envDir("XDG_CONFIG_HOME", home() / ".config"), envDir("XDG_CACHE_HOME", home() / ".cache")}) {
-        base = resolveDir(base);
+    const auto name = names.find(id);
+    if (name == names.end())
+        return;
+    std::vector<std::pair<fs::path, fs::path>> targets;
+    for (auto base : {envDir("XDG_CONFIG_HOME", home() / ".config"),
+                      envDir("XDG_CACHE_HOME", home() / ".cache")})
+        targets.emplace_back(resolveDir(base), name->second);
+    // Preflight all ancestors before deleting anything. remove_all does not
+    // follow leaf/descendant symlinks, but a symlinked parent must be refused.
+    for (const auto& [base, relative] : targets) {
         safeDir(base);
-        auto target = base / names.at(id);
-        if (fs::is_symlink(fs::symlink_status(target)))
-            throw std::runtime_error("Personal-data symlink refused");
+        auto part = base;
+        for (const auto& component : relative) {
+            part /= component;
+            const auto st = fs::symlink_status(part);
+            if (fs::is_symlink(st))
+                throw std::runtime_error("Personal-data symlink refused");
+            if (!fs::exists(st))
+                break;
+            if (!fs::is_directory(st))
+                throw std::runtime_error("Personal-data directory required");
+        }
+    }
+    for (const auto& [base, relative] : targets) {
+        const auto target = base / relative;
+        if (!fs::exists(target))
+            continue;
         fs::remove_all(target);
-        syncDir(base);
+        syncDir(target.parent_path());
     }
 }
 } // namespace nh::store_detail

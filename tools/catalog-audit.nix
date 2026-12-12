@@ -3,14 +3,26 @@
 let
   recipes = builtins.toPath recipesDir;
   pin = import (recipes + "/nixpkgs.nix") { inherit revision system; };
+  policy = import (recipes + "/catalog-policy.nix");
+  selected = policy.${appId};
   package = import (recipes + "/${recipeType}.nix") {
     inherit revision appId system sha256 source;
   };
-  licenses = pin.pkgs.lib.toList package.meta.license;
+  # Modern nixpkgs has simple, list and compound AND/OR license records.
+  flatten = value:
+    if builtins.isList value then pin.pkgs.lib.concatMap flatten value
+    else if (value.licenseType or "simple") == "compound" then flatten value.licenses
+    else [ value ];
+  licenses = flatten package.meta.license;
 in
-assert builtins.elem appId [ "vlc" "wechat" "qq" "gimp" "inkscape" "alacritty" ];
-assert recipeType != "nixpkgs-attr" || package.drvPath == pin.pkgs.${appId}.drvPath;
+assert builtins.hasAttr appId policy;
+assert builtins.elem recipeType [ "nixpkgs-attr" "verified-deb-wrap" "verified-appimage-wrap" ];
+assert recipeType != "nixpkgs-attr" || package.drvPath == pin.pkgs.${selected.attr}.drvPath;
 {
+  attribute = selected.attr;
+  category = selected.category;
+  recipePath = selected.path;
+  mainProgram = package.meta.mainProgram;
   derivation = package.drvPath;
   output = package.outPath;
   inherit (package) version system;

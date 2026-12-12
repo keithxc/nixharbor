@@ -1,12 +1,11 @@
 # 签名目录与来源说明
 
-`sample-catalog.json` 是 UTF-8、LF 结尾的审核目录。第 3 版（`catalogVersion`）包含六个应用，
+`sample-catalog.json` 是 UTF-8、LF 结尾的审核目录。第 4 版（`catalogVersion`）包含十二个应用，
 每个应用都有 x86_64-linux 和 aarch64-linux 两个条目。
 `sample-catalog.json.sig` 是 OpenSSL EVP Ed25519 对文件**原始完整字节**
 产生的 64 字节分离签名，不是 JSON 规范化后的签名。信任锚编译在
 `src/core/catalog_internal.h`；`signing-public.pem` 仅供人工核对。
-本轮沿用现有外部 `MYGIT_WORK_DIR/catalog-signing/private.pem` 签名，
-没有生成或更换密钥。私钥目录权限 0700、文件 0600；私钥不进入源码、
+第 4 版沿用第 3 版的 Ed25519 签名密钥。私钥目录权限 0700、文件 0600；私钥不进入源码、
 日志、证据、安装包或其他输出。运行时没有外部信任锚或时钟覆盖开关。
 
 ## 产物与测量含义
@@ -19,34 +18,37 @@
 | aarch64-linux | 211831284 | b9ee12ba417ff68840d57020ef7014abb23c7b4f4c00ce807672b100c90bc853 |
 
 2026-12-11 协调者核验了厂商下载及两种交付地址的相同字节；本轮重新计算
-`MYGIT_TESTS_DIR/vendor-audit/wechat-{x86_64,aarch64}.deb` 的摘要和长度，
+两份缓存厂商 deb 的摘要和长度，
 并核对固定 Nixpkgs `pkgs/by-name/we/wechat/sources.json` 中的 Linux SRI。
 `global` 使用 `dldir1v6.qq.com`，`cn` 使用 `dldir1.qq.com`，均为
 `/weixin/Universal/Linux/WeChatLinux_{x86_64,arm64}.deb`。
 它们是相同字节的厂商替代交付地址。文件名可变，因此每次下载仍须严格检查
 签名元数据中的摘要和字节数，更新后的不同字节不能沿用旧目录。
 
-VLC、QQ、GIMP、Inkscape、Alacritty 使用 `nixpkgs-attr`。双架构条目中的
+其余十一款应用使用 `nixpkgs-attr`。双架构条目中的
 摘要和大小对应**同一份 Nixpkgs 配方原文**，不是 deb、源码归档、Nix closure、
 总下载量或安装大小。配方的相对 import、补丁、依赖及后续厂商下载由固定
 revision 的 Nixpkgs 负责；客户端不能将配方文件直接作为安装脚本执行。
 VLC 播放器标为 `GPL-2.0-or-later`；libVLC 的 LGPL 不代表播放器许可。
 
-后端必须使用 `recipe-revision.txt` 中的完整 SHA：
-`f13cc2263db2091fb4650f8029eb334455cbde33`，按内置 appId → attribute
-映射选择 `vlc`、`wechat`、`qq`、`gimp`、`inkscape`、`alacritty`。
-更换 pin 或扩展来源需要同步审核后端、校验器、schema、来源记录并重新签名。
+后端固定使用 `recipe-revision.txt` 中的 `f13cc2263db2091fb4650f8029eb334455cbde33`。
+[配方白名单](../recipes/catalog-policy.nix)列出十二款应用各自的属性和路径。
+pk4 已用实际安装配方实例化全部 24 个 derivation，逐项比对版本、平台、启动程序和许可证。
+
+| 新增应用 | 固定属性 | 版本 | 启动程序 |
+| --- | --- | --- | --- |
+| Firefox | `firefox` | 161.0.1 | `firefox` |
+| LibreOffice | `libreoffice` | 26.8.3.1 | `libreoffice` |
+| VSCodium | `vscodium` | 1.143.17232 | `codium` |
+| OBS Studio | `obs-studio` | 33.0.3 | `obs` |
+| Audacity | `audacity` | 4.0.0 | `audacity` |
+| Thunderbird | `thunderbird` | 161.0 | `thunderbird` |
 
 ## 候选镜像和来源范围
 
-六份原始配方均已与 GitHub Contents API 的 Git blob SHA-1、size 及本地
-SHA-256 对齐。协调者于 2026-12-11 从本次 mm4 连接实测六份
-`https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@REV/path` 与原文的 SHA-256
-和字节数一致，本轮也重新核对固定 pin 内的配方字节。
-五项配方条目的 `cn` 使用这个候选镜像，`global` 使用固定 revision 的
-`raw.githubusercontent.com`。微信的配方镜像审计记录仍保留，但其发布条目
-已使用真实 deb。`source-provenance.json` 记录配方与二进制不同的测量对象。
-这些是候选地址和已测字节，不是中国大陆任一 ISP 的连通性、速度或稳定性保证。
+原有六份配方于 2026-12-11 核对了 GitHub blob、字节数及候选镜像的 SHA-256。
+新增六份配方于 2026-12-12 在 mm4 从 GitHub 原文和国内候选 CDN 分别下载，两个 URL 的响应均与锁定树中的原始字节逐项相同。
+`source-provenance.json` 记录测量对象、日期、字节数及摘要。国内运营商的可达性与下载速度仍待实网验收。
 
 `lastVerifiedDate` 表示对应测量对象的核验日期。QQ 厂商二进制尚未在本轮
 下载验收，因此仍使用配方；其来源元数据不冒充实测二进制。微信和 QQ
@@ -94,13 +96,13 @@ C++ 另外强制真实日期、有效期不超过 366 天、核验日不晚于�
 
 `nixharbor-catalog-tool` 是 C++20 离线工具，与客户端共用严格内容校验器，
 不访问网络、不调用 Nix、不操作 profile、不发布目录，也不读写运行时防回滚状态。
-本轮工具开发保持随附目录、分离签名及编译信任锚的原始字节。
+第 4 版目录及其分离签名已使用编译信任锚核验。
 构建只需 core 依赖，不需要 Qt；完整英文说明见 [README.md](README.md)。
 
 在源码目录先解析输出路径，再构建：
 
 ```sh
-build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w9 --platform macos-arm64 --shell --create) || exit 1
+build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w11 --platform macos-arm64 --shell --create) || exit 1
 eval "$build_paths"
 cmake -S . -B "$MYGIT_WORK_DIR/catalog-tool.noindex" -DNIXHARBOR_BUILD_UI=OFF
 cmake --build "$MYGIT_WORK_DIR/catalog-tool.noindex" --target nixharbor-catalog-tool test_catalog_tool
@@ -113,7 +115,7 @@ tool="$MYGIT_WORK_DIR/catalog-tool.noindex/nixharbor-catalog-tool"
 
 ```sh
 "$tool" verify --catalog catalog/sample-catalog.json \
-  --signature catalog/sample-catalog.json.sig --now 2026-12-11T12:00:00Z
+  --signature catalog/sample-catalog.json.sig --now 2026-12-12T12:00:00Z
 ```
 
 `--public-key PEM` 仅为此工具选择外部 Ed25519 公钥，输出标明
@@ -128,9 +130,9 @@ chmod 700 "$MYGIT_TESTS_DIR/catalog-tool-keys"
 keys="$MYGIT_TESTS_DIR/catalog-tool-keys"
 "$tool" keygen --local-test --private-key "$keys/private.pem" --public-key "$keys/public.pem"
 "$tool" sign --catalog catalog/sample-catalog.json --private-key "$keys/private.pem" \
-  --output "$keys/test-catalog.sig" --now 2026-12-11T12:00:00Z
+  --output "$keys/test-catalog.sig" --now 2026-12-12T12:00:00Z
 "$tool" verify --catalog catalog/sample-catalog.json --signature "$keys/test-catalog.sig" \
-  --public-key "$keys/public.pem" --now 2026-12-11T12:00:00Z
+  --public-key "$keys/public.pem" --now 2026-12-12T12:00:00Z
 ```
 
 `keygen` 必须传 `--local-test`，不安装公钥。本地密钥签发的目录不能通过内置
@@ -149,7 +151,7 @@ keys="$MYGIT_TESTS_DIR/catalog-tool-keys"
 
 ```sh
 "$tool" diff --old /absolute/path/to/old.json --new /absolute/path/to/candidate.json \
-  --now 2026-12-11T12:00:00Z
+  --now 2026-12-12T12:00:00Z
 ```
 
 `diff` 对两份内容实施共用严格校验，但不验证签名，JSON 明确标记

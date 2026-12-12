@@ -3,6 +3,13 @@
 #include <unistd.h>
 namespace nh {
 using namespace store_detail;
+static bool usable(const std::string& id, const Json& entry) {
+    const fs::path root = entry.at("root").get<std::string>();
+    const auto bin = root / "bin" / spec(id).bin;
+    std::error_code ec;
+    return fs::is_symlink(fs::symlink_status(root, ec)) && !ec && fs::is_regular_file(bin, ec) && !ec &&
+           access(bin.c_str(), X_OK) == 0;
+}
 Store::Impl::Impl(fs::path s, fs::path c)
     : state(resolveDir(s)), cache(resolveDir(c)), menu(menuDir()), seam(hooks()) {
     safeDir(state);
@@ -12,7 +19,7 @@ Store::Impl::Impl(fs::path s, fs::path c)
     safeDir(state / "locks");
     Lock guard(state / "store.lock");
     recover(state, menu);
-    (void)manifest(state);
+    pruneRoots(state, manifest(state));
 }
 Store::Impl::~Impl() {
     {
@@ -27,9 +34,12 @@ void Store::Impl::status(const std::shared_ptr<Job>& job, TaskState s, const std
     std::lock_guard guard(mutex);
     job->task.state = s;
     job->task.error = error;
+    if (s == TaskState::Installed && job->task.total)
+        job->task.done = job->task.total;
 }
 void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
     fs::path root;
+    std::unique_ptr<Lock> appGuard;
     bool committed = false;
     const auto stop = job->stop.get_token();
     try {
@@ -54,16 +64,20 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
         if (a.recipeType != "nixpkgs-attr" && app.appId != "wechat" && app.appId != "qq")
             throw std::runtime_error("Vendor wrapper is not audited for this application");
         const auto rev = revision();
-        Lock appGuard(state / "locks" / (app.appId + ".lock"), stop);
+        // Keep this lock through recovery and the final task update as well.
+        appGuard = std::make_unique<Lock>(state / "locks" / (app.appId + ".lock"), stop);
+        if (seam.checkpoint)
+            seam.checkpoint("app-locked");
+        if (stop.stop_requested())
+            throw std::runtime_error("Cancelled");
         {
             Lock guard(state / "store.lock", stop);
             recover(state, menu);
             auto old = manifest(state);
+            pruneRoots(state, old, app.appId);
             if (old["apps"].contains(app.appId) && old["apps"][app.appId]["version"] == app.version) {
-                auto existing =
-                    fs::path(old["apps"][app.appId]["root"].get<std::string>()) / "bin" / audit.bin;
                 const auto launcher = menu / ("nixharbor-" + app.appId + ".desktop");
-                if (fs::is_regular_file(existing) && access(existing.c_str(), X_OK) == 0 &&
+                if (usable(app.appId, old["apps"][app.appId]) &&
                     fs::is_regular_file(fs::symlink_status(launcher)) &&
                     read(launcher) == desktopEntry(app.appId, fs::path(old["apps"][app.appId]["root"].get<std::string>()))) {
                     status(job, TaskState::Installed);
@@ -71,6 +85,8 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
                 }
             }
         }
+        if (stop.stop_requested())
+            throw std::runtime_error("Cancelled");
         auto file = seam.fetch(a, region, cache, stop, [this, job](uint64_t done, uint64_t total) {
             std::lock_guard guard(mutex);
             job->task.done = done;
@@ -124,8 +140,19 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
         Lock guard(state / "store.lock", stop);
         recover(state, menu);
         auto next = manifest(state);
-        next["apps"][app.appId] = {
-            {"version", app.version}, {"root", root.string()}, {"recipe", a.recipeType}};
+        Json entry{{"version", app.version}, {"root", root.string()}, {"recipe", a.recipeType}};
+        if (next["apps"].contains(app.appId)) {
+            auto prior = next["apps"][app.appId];
+            if (prior.at("version") != app.version && usable(app.appId, prior)) {
+                prior.erase("previous");
+                entry["previous"] = std::move(prior);
+            } else if (prior.contains("previous") && prior.at("previous").at("version") != app.version &&
+                       usable(app.appId, prior.at("previous"))) {
+                // Repair/update of a broken active generation keeps the older usable fallback.
+                entry["previous"] = prior.at("previous");
+            }
+        }
+        next["apps"][app.appId] = std::move(entry);
         auto desktop = desktopEntry(app.appId, root);
         if (stop.stop_requested())
             throw std::runtime_error("Cancelled");
@@ -133,26 +160,20 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
         committed = true;
         status(job, TaskState::Installed);
     } catch (const std::exception& e) {
-        if (!root.empty() && !committed) {
-            // A rename can succeed before directory fsync reports an error. Never
-            // delete a root referenced by the visible manifest in that case.
+        if (appGuard && !committed) {
             try {
                 Lock guard(state / "store.lock");
-                auto value = manifest(state);
-                committed =
-                    value["apps"].contains(app.appId) && value["apps"][app.appId]["root"] == root.string();
-                if (committed)
-                    recover(state, menu);
+                recover(state, menu);
+                const auto value = manifest(state);
+                committed = !root.empty() && value["apps"].contains(app.appId) &&
+                            value["apps"][app.appId]["root"] == root.string();
+                pruneRoots(state, value, app.appId);
             } catch (...) {
-                committed = true;
-            } // Ambiguous I/O: retain the gcroot.
-            if (!committed) {
-                std::error_code ec;
-                if (fs::is_symlink(fs::symlink_status(root, ec)))
-                    fs::remove(root, ec);
-            }
+            } // Ambiguous I/O: retain roots and the journal for recovery.
         }
-        status(job, stop.stop_requested() ? TaskState::Cancelled : TaskState::Paused, e.what());
+        status(job, committed ? TaskState::Installed :
+                   stop.stop_requested() ? TaskState::Cancelled : TaskState::Paused,
+               committed ? "" : e.what());
     }
 }
 Store::Store(fs::path state, fs::path cache)
@@ -160,12 +181,58 @@ Store::Store(fs::path state, fs::path cache)
 Store::~Store() = default;
 std::map<std::string, std::string> Store::installed() const {
     Lock guard(impl->state / "store.lock");
-    recover(impl->state, impl->menu);
+    const bool recovered = recover(impl->state, impl->menu);
     std::map<std::string, std::string> result;
     auto value = manifest(impl->state);
+    if (recovered)
+        pruneRoots(impl->state, value);
     for (auto& [id, entry] : value["apps"].items())
         result[id] = entry.at("version").get<std::string>();
     return result;
+}
+std::map<std::string, std::string> Store::previousVersions() const {
+    Lock guard(impl->state / "store.lock");
+    const bool recovered = recover(impl->state, impl->menu);
+    const auto value = manifest(impl->state);
+    if (recovered)
+        pruneRoots(impl->state, value);
+    std::map<std::string, std::string> result;
+    for (const auto& [id, entry] : value.at("apps").items())
+        if (entry.contains("previous") && usable(id, entry.at("previous")))
+            result[id] = entry.at("previous").at("version").get<std::string>();
+    return result;
+}
+void Store::restorePrevious(const std::string& id, const std::string& expectedVersion) {
+    std::lock_guard operation(impl->apiMutex);
+    spec(id);
+    if (!impl->seam.linuxPlatform)
+        throw std::runtime_error("Restoring installed apps requires Linux / 仅支持 Linux");
+    {
+        std::lock_guard lock(impl->mutex);
+        const auto found = impl->jobs.find(id);
+        if (found != impl->jobs.end() && found->second->task.state == TaskState::Running)
+            throw std::runtime_error("Application install is running. Please try again when it finishes.");
+    }
+    Lock appGuard(impl->state / "locks" / (id + ".lock"));
+    Lock guard(impl->state / "store.lock");
+    // The manifest is the commit point. Reject stale requests before even
+    // replaying a journal, so they cannot alter the ledger or launcher.
+    auto next = manifest(impl->state);
+    if (!next["apps"].contains(id) || !next["apps"][id].contains("previous"))
+        throw std::runtime_error("Previous version is unavailable");
+    Json restored = next["apps"][id].at("previous");
+    if (!expectedVersion.empty() && restored.at("version") != expectedVersion)
+        throw std::runtime_error("The previous version changed. Please try again.");
+    if (!usable(id, restored))
+        throw std::runtime_error("Previous launcher is unavailable");
+    recover(impl->state, impl->menu);
+    next["apps"][id] = restored;
+    auto desktop = desktopEntry(id, fs::path(restored.at("root").get<std::string>()));
+    transact(impl->state, impl->menu, next, id, &desktop, impl->seam);
+    std::lock_guard lock(impl->mutex);
+    auto job = std::make_shared<Impl::Job>();
+    job->task.state = TaskState::Installed;
+    impl->jobs[id] = std::move(job);
 }
 void Store::install(const App& app, Region region) {
     std::lock_guard operation(impl->apiMutex);
@@ -206,8 +273,10 @@ void Store::open(const std::string& id) {
     if (!impl->seam.linuxPlatform)
         throw std::runtime_error("Opening installed apps requires Linux / 仅支持 Linux");
     Lock guard(impl->state / "store.lock");
-    recover(impl->state, impl->menu);
+    const bool recovered = recover(impl->state, impl->menu);
     auto value = manifest(impl->state);
+    if (recovered)
+        pruneRoots(impl->state, value);
     if (!value["apps"].contains(id))
         throw std::runtime_error("Application is not installed");
     fs::path bin = fs::path(value["apps"][id]["root"].get<std::string>()) / "bin" / audit.bin;
@@ -225,17 +294,11 @@ void Store::uninstall(const std::string& id, bool clean) {
     auto next = manifest(impl->state);
     next["apps"].erase(id);
     transact(impl->state, impl->menu, next, id, nullptr, impl->seam);
-    // Only app-specific gcroot symlinks created by this backend are unlinked.
-    for (const auto& item : fs::directory_iterator(impl->state / "roots")) {
-        if (item.path().filename().string().starts_with(id + "-") && item.is_symlink())
-            fs::remove(item.path());
-    }
-    syncDir(impl->state / "roots");
-    if (clean)
-        cleanPersonal(id);
     {
         std::lock_guard lock(impl->mutex);
         impl->jobs.erase(id);
     }
+    if (clean)
+        cleanPersonal(id);
 }
 } // namespace nh

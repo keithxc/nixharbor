@@ -1,6 +1,7 @@
 #include "../src/core/catalog_internal.h"
 #include <nlohmann/json.hpp>
 #include <openssl/evp.h>
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -89,7 +90,7 @@ int main(int argc, char** argv) {
     try {
         Temp temp;
         Keys keys;
-        const auto now = sys_days{year{2026} / 12 / 11} + hours{12};
+        const auto now = sys_days{year{2026} / 12 / 12} + hours{12};
         fs::path source =
             argc > 1 ? fs::path(argv[1]) : fs::path(__FILE__).parent_path().parent_path() / "catalog";
         auto sample = J::parse(read(source / "sample-catalog.json"));
@@ -106,10 +107,10 @@ int main(int argc, char** argv) {
         const auto expires = utc(sample.at("expiresAt"));
         auto signedCatalog =
             nh::catalog_detail::load(source, temp.root / "embedded", nh::catalog_detail::trustAnchor, issued);
-        check(signedCatalog.version == 3, "bundled catalog version bumped");
+        check(signedCatalog.version == 4, "reviewed bundled catalog version");
         check(nh::catalog_detail::load(source, temp.root / "embedded", nh::catalog_detail::trustAnchor,
                                        expires - seconds{1})
-                      .version == 3,
+                      .version == signedCatalog.version,
               "authentic sample before expiry");
         rejects(
             [&] {
@@ -132,11 +133,28 @@ int main(int argc, char** argv) {
         check(signedCatalog.apps[0].license == "GPL-2.0-or-later", "VLC player license");
         // Synthetic fixtures have a controlled lifetime and version sequence.
         sample["catalogVersion"] = 1;
-        sample["issuedAt"] = "2026-12-11T00:00:00Z";
+        sample["issuedAt"] = "2026-12-12T00:00:00Z";
         sample["expiresAt"] = "2027-03-11T00:00:00Z";
         for (auto& app : sample["apps"])
-            app["lastVerifiedDate"] = "2026-12-11";
-        check(signedCatalog.apps.size() == 6, "embedded signed sample has six apps");
+            app["lastVerifiedDate"] = "2026-12-12";
+        check(signedCatalog.apps.size() == 12, "signed catalog has twelve reviewed apps");
+        for (std::size_t i = 6; i < sample["apps"].size(); ++i) {
+            for (const auto* category : {"media", "communication", "graphics", "utilities", "internet", "office", "development"}) {
+                if (sample["apps"][i]["category"] == category)
+                    continue;
+                auto bad = sample;
+                bad["apps"][i]["category"] = category;
+                rejects([&] { nh::catalog_detail::validateBytes(bad.dump(), now); }, "exact v4 category");
+            }
+            for (const auto* region : {"cn", "global"}) {
+                auto bad = sample;
+                bad["apps"][i]["artifacts"][0][region] = sample["apps"][0]["artifacts"][0][region];
+                rejects([&] { nh::catalog_detail::validateBytes(bad.dump(), now); }, "v4 cross-app source path");
+            }
+            auto bad = sample;
+            bad["apps"][i]["artifacts"][0]["recipeType"] = "verified-deb-wrap";
+            rejects([&] { nh::catalog_detail::validateBytes(bad.dump(), now); }, "v4 vendor wrapper rejected");
+        }
         const auto data = temp.root / "data";
         fs::create_directory(data);
         const auto state = temp.root / "state";
@@ -158,7 +176,7 @@ int main(int argc, char** argv) {
         };
         put(sample);
         auto c = load(now);
-        check(c.version == 1 && c.apps.size() == 6, "valid signed catalog");
+        check(c.version == 1 && c.apps.size() == 12, "valid signed v4-size catalog fixture");
         check(load(now).version == 1, "same bytes/version accepted");
         const auto initial = read(state / "catalog-state.json");
         // Wrapper fixtures exercise signed metadata and reviewed URL policy only;
@@ -282,10 +300,10 @@ int main(int argc, char** argv) {
         invalid([](J& j) { j["shell"] = "bad"; }, "unknown root field");
         invalid([](J& j) { j.erase("apps"); }, "missing root field");
         invalid([](J& j) { j["nixpkgsRevision"] = "nixos-unstable"; }, "mutable revision");
-        invalid([](J& j) { j["issuedAt"] = "2026-12-12T00:00:00Z"; }, "future issued");
-        invalid([](J& j) { j["expiresAt"] = "2026-12-11T12:00:00Z"; }, "expiration exclusive");
+        invalid([](J& j) { j["issuedAt"] = "2026-12-13T00:00:00Z"; }, "future issued");
+        invalid([](J& j) { j["expiresAt"] = "2026-12-12T12:00:00Z"; }, "expiration exclusive");
         invalid([](J& j) { j["expiresAt"] = "2026-02-30T00:00:00Z"; }, "invalid real calendar date");
-        invalid([](J& j) { j["expiresAt"] = "2027-12-13T00:00:00Z"; }, "excessive validity");
+        invalid([](J& j) { j["expiresAt"] = "2027-12-14T00:00:00Z"; }, "excessive validity");
         invalid([](J& j) { j["issuedAt"] = "2026-12-10T24:00:00Z"; }, "invalid hour");
         invalid([](J& j) { j["apps"] = J::array(); }, "empty applications");
         invalid([](J& j) { j["apps"][1] = j["apps"][0]; }, "duplicate ids");
@@ -293,7 +311,7 @@ int main(int argc, char** argv) {
         invalid([](J& j) { j["apps"][0]["appId"] = "../evil"; }, "unsafe id");
         invalid([](J& j) { j["apps"][0]["category"] = "utilities"; }, "wrong category");
         invalid([](J& j) { j["apps"][0]["publisher"] = 7; }, "publisher type");
-        invalid([](J& j) { j["apps"][0]["lastVerifiedDate"] = "2026-12-12"; }, "future verification date");
+        invalid([](J& j) { j["apps"][0]["lastVerifiedDate"] = "2026-12-13"; }, "future verification date");
         invalid([](J& j) { j["apps"][0]["nameEn"] = ""; }, "empty name");
         invalid([](J& j) { j["apps"][0]["nameEn"] = "a\nb"; }, "name control");
         invalid([](J& j) { j["apps"][0]["requiresConsent"] = 1; }, "consent type");

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": 3,
-  "issuedAt": "2026-12-11T00:00:00Z",
-  "expiresAt": "2027-03-11T00:00:00Z",
+  "catalogVersion": 4,
+  "issuedAt": "2026-12-12T00:00:00Z",
+  "expiresAt": "2027-03-12T00:00:00Z",
   "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
   "apps": [
     {
@@ -256,6 +256,264 @@
           ],
           "global": [
             "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/al/alacritty/package.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "firefox",
+      "nameEn": "Firefox",
+      "nameZh": "Firefox 浏览器",
+      "publisher": "Mozilla",
+      "version": "161.0.1",
+      "category": "internet",
+      "license": "MPL-2.0",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to all declared upstream licenses.",
+      "lastVerifiedDate": "2026-12-12",
+      "aliases": [
+        "浏览器",
+        "browser",
+        "Mozilla Firefox"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "4402ab3e587cb9e5589a57364210858efb898a099455dd718dcc25c6f4dbbda8",
+          "size": 20704,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "4402ab3e587cb9e5589a57364210858efb898a099455dd718dcc25c6f4dbbda8",
+          "size": 20704,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "libreoffice",
+      "nameEn": "LibreOffice",
+      "nameZh": "LibreOffice 办公套件",
+      "publisher": "The Document Foundation",
+      "version": "26.8.3.1",
+      "category": "office",
+      "license": "MPL-2.0 AND LGPL-3.0-or-later AND Apache-2.0",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to all declared upstream licenses.",
+      "lastVerifiedDate": "2026-12-12",
+      "aliases": [
+        "办公",
+        "文档",
+        "office"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "16b0f99d58e28a8a672cc33794b16c2958bea1e002dbeed91db2caac1fb3cd6a",
+          "size": 23138,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "16b0f99d58e28a8a672cc33794b16c2958bea1e002dbeed91db2caac1fb3cd6a",
+          "size": 23138,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "vscodium",
+      "nameEn": "VSCodium",
+      "nameZh": "VSCodium 代码编辑器",
+      "publisher": "VSCodium Project",
+      "version": "1.143.17232",
+      "category": "development",
+      "license": "MIT",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to all declared upstream licenses.",
+      "lastVerifiedDate": "2026-12-12",
+      "aliases": [
+        "代码",
+        "编辑器",
+        "codium"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "dddc070c6fcc06b2185a6f9cd052fb70d15e99116f253c85623400d2b08ca531",
+          "size": 3305,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "dddc070c6fcc06b2185a6f9cd052fb70d15e99116f253c85623400d2b08ca531",
+          "size": 3305,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "obs-studio",
+      "nameEn": "OBS Studio",
+      "nameZh": "OBS Studio 录制直播",
+      "publisher": "OBS Project",
+      "version": "33.0.3",
+      "category": "media",
+      "license": "GPL-2.0-or-later AND FDK-AAC",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to all declared upstream licenses.",
+      "lastVerifiedDate": "2026-12-12",
+      "aliases": [
+        "直播",
+        "录屏",
+        "OBS"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "885e41903e269214debbd1e0189b547d0a1520a420626e4152780ca2e61bc61b",
+          "size": 6247,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "885e41903e269214debbd1e0189b547d0a1520a420626e4152780ca2e61bc61b",
+          "size": 6247,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "audacity",
+      "nameEn": "Audacity",
+      "nameZh": "Audacity 音频编辑器",
+      "publisher": "Audacity Team",
+      "version": "4.0.0",
+      "category": "media",
+      "license": "GPL-2.0-or-later AND GPL-3.0-only AND CC-BY-3.0",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to all declared upstream licenses.",
+      "lastVerifiedDate": "2026-12-12",
+      "aliases": [
+        "音频",
+        "录音",
+        "audio"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "c19b8d8193ea2972e81a8d783128e24bfc4a42ee358721ef3f25bebffcb0118c",
+          "size": 5161,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "c19b8d8193ea2972e81a8d783128e24bfc4a42ee358721ef3f25bebffcb0118c",
+          "size": 5161,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix"
+          ]
+        }
+      ]
+    },
+    {
+      "appId": "thunderbird",
+      "nameEn": "Thunderbird",
+      "nameZh": "Thunderbird 邮件客户端",
+      "publisher": "Mozilla",
+      "version": "161.0",
+      "category": "communication",
+      "license": "MPL-2.0",
+      "redistribution": "Nixpkgs recipe source is MIT; built application remains subject to all declared upstream licenses.",
+      "lastVerifiedDate": "2026-12-12",
+      "aliases": [
+        "邮件",
+        "邮箱",
+        "email"
+      ],
+      "requiresConsent": false,
+      "artifacts": [
+        {
+          "arch": "x86_64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "8e439cd0944cc0a3da63c14c26f0a7b6020cd302e30c42569ddae9983dfa9a74",
+          "size": 1104,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"
+          ]
+        },
+        {
+          "arch": "aarch64-linux",
+          "recipeType": "nixpkgs-attr",
+          "sha256": "8e439cd0944cc0a3da63c14c26f0a7b6020cd302e30c42569ddae9983dfa9a74",
+          "size": 1104,
+          "cn": [
+            "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"
+          ],
+          "global": [
+            "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix"
           ]
         }
       ]

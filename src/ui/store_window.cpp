@@ -131,6 +131,7 @@ StoreWindow::StoreWindow(Services services, QWidget* parent)
 }
 StoreWindow::~StoreWindow() {
     alive_->store(false);
+    batchStop_.request_stop();
     probeWorker_.request_stop();
     for (auto& w : workers_)
         w.thread.request_stop();
@@ -190,7 +191,7 @@ void StoreWindow::error(const QString& message) {
     box->open();
 }
 void StoreWindow::load() {
-    if (loading_)
+    if (loading_ || updating_)
         return;
     loading_ = true;
     catalogError_.clear();
@@ -214,15 +215,23 @@ void StoreWindow::refresh() {
     polling_ = true;
     auto installed = std::make_shared<std::map<std::string, std::string>>();
     auto tasks = std::make_shared<std::map<std::string, Task>>();
+    auto previous = std::make_shared<std::map<std::string, std::string>>();
+    auto history = api_.previousVersions;
     auto a = api_.installed;
     auto b = api_.tasks;
     run(
-        [a, b, installed, tasks] {
+        [a, b, history, installed, tasks, previous] {
             *installed = a();
             *tasks = b();
+            if (history)
+                *previous = history();
         },
-        [this, installed, tasks](QString failure) {
+        [this, installed, tasks, previous, revision = taskRevision_](QString failure) {
             polling_ = false;
+            if (revision != taskRevision_) {
+                refresh();
+                return;
+            }
             if (!failure.isEmpty()) {
                 if (notice_.isEmpty()) {
                     notice_ = friendly(failure, zh_);
@@ -234,7 +243,7 @@ void StoreWindow::refresh() {
                 }
                 return;
             }
-            bool changed = installed_ != *installed || tasks_.size() != tasks->size();
+            bool changed = previous_ != *previous || installed_ != *installed || tasks_.size() != tasks->size();
             if (!changed)
                 for (const auto& [id, t] : *tasks) {
                     auto i = tasks_.find(id);
@@ -243,6 +252,7 @@ void StoreWindow::refresh() {
                         break;
                     }
                 }
+            previous_ = *previous;
             installed_ = *installed;
             tasks_ = *tasks;
             if (changed && (page_ == "discover" || page_ == "myapps"))
@@ -323,13 +333,16 @@ void StoreWindow::render() {
     auto* title = text(mine ? tr("My Apps", "我的应用") : tr("Discover apps", "探索应用"), "title");
     title->setObjectName("page_title");
     body_->addWidget(title);
+    if (mine)
+        updateBanner();
     if (!mine) {
         auto* filters = new QWidget;
         filters->setObjectName("categories");
         auto* f = new FlowLayout(filters);
-        QStringList ids{"", "media", "communication", "graphics", "utilities"};
+        QStringList ids{"", "media", "communication", "graphics", "utilities", "internet", "office", "development"};
         QStringList labels{tr("All apps", "全部"), tr("Media", "影音"), tr("Communication", "通讯"),
-                           tr("Graphics", "图像"), tr("Utilities", "工具")};
+                           tr("Graphics", "图像"), tr("Utilities", "工具"), tr("Internet", "网络"),
+                           tr("Office", "办公"), tr("Development", "开发")};
         for (int n = 0; n < ids.size(); ++n) {
             auto* b = new QPushButton(labels[n]);
             b->setObjectName("category_" + ids[n]);
@@ -381,16 +394,19 @@ void StoreWindow::render() {
         header->addWidget(icon);
         auto* names = new QVBoxLayout;
         names->addWidget(text(s(zh_ && !app.nameZh.empty() ? app.nameZh : app.nameEn), "heading"));
-        names->addWidget(text(s(app.publisher) + "  ·  " + s(app.version), "muted"));
+        const auto entry = installed_.find(app.appId);
+        const bool has = entry != installed_.end();
+        const auto& shownVersion = mine && has ? entry->second : app.version;
+        names->addWidget(text(s(app.publisher) + "  ·  " + s(shownVersion), "muted"));
         header->addLayout(names, 1);
         l->addLayout(header);
         auto t = tasks_.find(app.appId);
         bool running = t != tasks_.end() && t->second.state == TaskState::Running;
-        bool has = installed_.contains(app.appId);
-        bool update = has && installed_[app.appId] != app.version;
+        const bool update = has && entry->second != app.version;
         if (update)
             l->addWidget(text(
-                tr("Installed: %1 · Update available", "已安装 %1 · 可更新").arg(s(installed_[app.appId])),
+                mine ? tr("Version %1 available", "可更新至 %1").arg(s(app.version))
+                     : tr("Installed: %1 · Update available", "已安装 %1 · 可更新").arg(s(entry->second)),
                 "muted"));
         if (t != tasks_.end()) {
             if (running) {
@@ -450,16 +466,22 @@ void StoreWindow::render() {
                 : update ? tr("Update", "更新")
                          : tr("Install", "安装"),
                 "install_" + s(app.appId), actions, [this, app] { install(app); }, !has);
-            b->setEnabled(catalogValid_ && artifactFor(app, hostArch()));
-            if (!b->isEnabled()) {
+            const bool available = catalogValid_ && artifactFor(app, hostArch());
+            b->setEnabled(available && canChange(app.appId));
+            if (!available) {
                 b->setToolTip(tr("Not available for this computer yet", "暂未适配这台电脑"));
                 l->addWidget(text(tr("Not available for this computer yet", "暂未适配这台电脑"), "muted"));
             }
         }
         button(tr("Details", "详情"), "details_" + s(app.appId), actions, [this, app] { detail(app); });
         if (mine && has && !running) {
+            if (previous_.contains(app.appId) && api_.restorePrevious)
+                button(tr("Restore previous version", "恢复上一版本"), "restore_" + s(app.appId), l,
+                       [this, app] { confirmRestore(app); })
+                    ->setEnabled(canChange(app.appId));
             button(tr("Uninstall", "卸载"), "remove_" + s(app.appId), l,
-                   [this, id = app.appId] { remove(id); });
+                   [this, id = app.appId] { remove(id); })
+                ->setEnabled(canChange(app.appId));
             auto* note = text(tr("Keeps personal files.", "保留个人文件。"), "muted");
             note->setObjectName("uninstall_note_" + s(app.appId));
             l->addWidget(note);

@@ -22,6 +22,9 @@ Services productionServices() {
             [store](const std::string& id) { store->cancel(id); },
             [store](const std::string& id) { store->open(id); },
             [store](const std::string& id, bool clean) { store->uninstall(id, clean); },
-            [](const Artifact& a, Region r, std::stop_token stop) { return probeMirrors(a, r, stop); }};
+            [](const Artifact& a, Region r, std::stop_token stop) { return probeMirrors(a, r, stop); },
+            {},
+            [store] { return store->previousVersions(); },
+            [store](const std::string& id, const std::string& version) { store->restorePrevious(id, version); }};
 }
 } // namespace nh::ui

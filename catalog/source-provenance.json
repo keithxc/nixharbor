@@ -288,5 +288,405 @@
         "reportedBy": "coordinator"
       }
     ]
+  },
+  {
+    "appId": "firefox",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/applications/networking/browsers/firefox/wrapper.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+    "gitBlobSha1": "a8c04f9f89e1e94c5da4ff1bcc7b55ffa0b1be42",
+    "size": 20704,
+    "sha256": "4402ab3e587cb9e5589a57364210858efb898a099455dd718dcc25c6f4dbbda8",
+    "verifiedAt": "2026-12-12",
+    "verification": "Locally rehashed the pinned source tree and both coordinator-provided response files (global/CN): byte-identical SHA-256 and size. Git blob SHA-1 is computed from local pinned bytes, not a separate GitHub API measurement. Both Linux package metadata records were evaluated independently on pk4; no build or desktop acceptance is claimed.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+      "status": "measured",
+      "sha256": "4402ab3e587cb9e5589a57364210858efb898a099455dd718dcc25c6f4dbbda8",
+      "size": 20704,
+      "observedOn": "2026-12-12",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response bytes rechecked locally; no mainland ISP availability or throughput guarantee."
+    },
+    "sourceMeasurements": [
+      {
+        "url": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+        "sha256": "4402ab3e587cb9e5589a57364210858efb898a099455dd718dcc25c6f4dbbda8",
+        "size": 20704,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/browsers/firefox/wrapper.nix",
+        "sha256": "4402ab3e587cb9e5589a57364210858efb898a099455dd718dcc25c6f4dbbda8",
+        "size": 20704,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      }
+    ],
+    "packageMetadata": {
+      "x86_64-linux": {
+        "attribute": "firefox",
+        "mainProgram": "firefox",
+        "version": "161.0.1",
+        "licenseSpdxIds": [
+          "MPL-2.0"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/networking/browsers/firefox/wrapper.nix:229"
+      },
+      "aarch64-linux": {
+        "attribute": "firefox",
+        "mainProgram": "firefox",
+        "version": "161.0.1",
+        "licenseSpdxIds": [
+          "MPL-2.0"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/networking/browsers/firefox/wrapper.nix:229"
+      }
+    }
+  },
+  {
+    "appId": "libreoffice",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/applications/office/libreoffice/default.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+    "gitBlobSha1": "3ec3fd3ee6580fa05b34fde1bb197f1929a1bf82",
+    "size": 23138,
+    "sha256": "16b0f99d58e28a8a672cc33794b16c2958bea1e002dbeed91db2caac1fb3cd6a",
+    "verifiedAt": "2026-12-12",
+    "verification": "Locally rehashed the pinned source tree and both coordinator-provided response files (global/CN): byte-identical SHA-256 and size. Git blob SHA-1 is computed from local pinned bytes, not a separate GitHub API measurement. Both Linux package metadata records were evaluated independently on pk4; no build or desktop acceptance is claimed.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+      "status": "measured",
+      "sha256": "16b0f99d58e28a8a672cc33794b16c2958bea1e002dbeed91db2caac1fb3cd6a",
+      "size": 23138,
+      "observedOn": "2026-12-12",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response bytes rechecked locally; no mainland ISP availability or throughput guarantee."
+    },
+    "sourceMeasurements": [
+      {
+        "url": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+        "sha256": "16b0f99d58e28a8a672cc33794b16c2958bea1e002dbeed91db2caac1fb3cd6a",
+        "size": 23138,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/office/libreoffice/default.nix",
+        "sha256": "16b0f99d58e28a8a672cc33794b16c2958bea1e002dbeed91db2caac1fb3cd6a",
+        "size": 23138,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      }
+    ],
+    "packageMetadata": {
+      "x86_64-linux": {
+        "attribute": "libreoffice",
+        "mainProgram": "libreoffice",
+        "version": "26.8.3.1",
+        "licenseSpdxIds": [
+          "Apache-2.0",
+          "LGPL-3.0-or-later",
+          "MPL-2.0"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/office/libreoffice/default.nix:908"
+      },
+      "aarch64-linux": {
+        "attribute": "libreoffice",
+        "mainProgram": "libreoffice",
+        "version": "26.8.3.1",
+        "licenseSpdxIds": [
+          "Apache-2.0",
+          "LGPL-3.0-or-later",
+          "MPL-2.0"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/office/libreoffice/default.nix:908"
+      }
+    }
+  },
+  {
+    "appId": "vscodium",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/applications/editors/vscode/vscodium.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+    "gitBlobSha1": "bc8fc709581fe44f0d71c85772e764b4b1c7fb13",
+    "size": 3305,
+    "sha256": "dddc070c6fcc06b2185a6f9cd052fb70d15e99116f253c85623400d2b08ca531",
+    "verifiedAt": "2026-12-12",
+    "verification": "Locally rehashed the pinned source tree and both coordinator-provided response files (global/CN): byte-identical SHA-256 and size. Git blob SHA-1 is computed from local pinned bytes, not a separate GitHub API measurement. Both Linux package metadata records were evaluated independently on pk4; no build or desktop acceptance is claimed.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+      "status": "measured",
+      "sha256": "dddc070c6fcc06b2185a6f9cd052fb70d15e99116f253c85623400d2b08ca531",
+      "size": 3305,
+      "observedOn": "2026-12-12",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response bytes rechecked locally; no mainland ISP availability or throughput guarantee."
+    },
+    "sourceMeasurements": [
+      {
+        "url": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+        "sha256": "dddc070c6fcc06b2185a6f9cd052fb70d15e99116f253c85623400d2b08ca531",
+        "size": 3305,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/editors/vscode/vscodium.nix",
+        "sha256": "dddc070c6fcc06b2185a6f9cd052fb70d15e99116f253c85623400d2b08ca531",
+        "size": 3305,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      }
+    ],
+    "packageMetadata": {
+      "x86_64-linux": {
+        "attribute": "vscodium",
+        "mainProgram": "codium",
+        "version": "1.143.17232",
+        "licenseSpdxIds": [
+          "MIT"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/editors/vscode/vscodium.nix:67"
+      },
+      "aarch64-linux": {
+        "attribute": "vscodium",
+        "mainProgram": "codium",
+        "version": "1.143.17232",
+        "licenseSpdxIds": [
+          "MIT"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/editors/vscode/vscodium.nix:67"
+      }
+    }
+  },
+  {
+    "appId": "obs-studio",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/applications/video/obs-studio/default.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+    "gitBlobSha1": "ebc3a20b3b8d7fb9c05d5b2a5c94885c7843b401",
+    "size": 6247,
+    "sha256": "885e41903e269214debbd1e0189b547d0a1520a420626e4152780ca2e61bc61b",
+    "verifiedAt": "2026-12-12",
+    "verification": "Locally rehashed the pinned source tree and both coordinator-provided response files (global/CN): byte-identical SHA-256 and size. Git blob SHA-1 is computed from local pinned bytes, not a separate GitHub API measurement. Both Linux package metadata records were evaluated independently on pk4; no build or desktop acceptance is claimed.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+      "status": "measured",
+      "sha256": "885e41903e269214debbd1e0189b547d0a1520a420626e4152780ca2e61bc61b",
+      "size": 6247,
+      "observedOn": "2026-12-12",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response bytes rechecked locally; no mainland ISP availability or throughput guarantee."
+    },
+    "sourceMeasurements": [
+      {
+        "url": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+        "sha256": "885e41903e269214debbd1e0189b547d0a1520a420626e4152780ca2e61bc61b",
+        "size": 6247,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/video/obs-studio/default.nix",
+        "sha256": "885e41903e269214debbd1e0189b547d0a1520a420626e4152780ca2e61bc61b",
+        "size": 6247,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      }
+    ],
+    "packageMetadata": {
+      "x86_64-linux": {
+        "attribute": "obs-studio",
+        "mainProgram": "obs",
+        "version": "33.0.3",
+        "licenseSpdxIds": [
+          "FDK-AAC",
+          "GPL-2.0-or-later"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/video/obs-studio/default.nix:239"
+      },
+      "aarch64-linux": {
+        "attribute": "obs-studio",
+        "mainProgram": "obs",
+        "version": "33.0.3",
+        "licenseSpdxIds": [
+          "FDK-AAC",
+          "GPL-2.0-or-later"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/video/obs-studio/default.nix:239"
+      }
+    }
+  },
+  {
+    "appId": "audacity",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/by-name/au/audacity/package.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+    "gitBlobSha1": "e9b36a550d68c7bef5a313ec1dc59a23912c9ae3",
+    "size": 5161,
+    "sha256": "c19b8d8193ea2972e81a8d783128e24bfc4a42ee358721ef3f25bebffcb0118c",
+    "verifiedAt": "2026-12-12",
+    "verification": "Locally rehashed the pinned source tree and both coordinator-provided response files (global/CN): byte-identical SHA-256 and size. Git blob SHA-1 is computed from local pinned bytes, not a separate GitHub API measurement. Both Linux package metadata records were evaluated independently on pk4; no build or desktop acceptance is claimed.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+      "status": "measured",
+      "sha256": "c19b8d8193ea2972e81a8d783128e24bfc4a42ee358721ef3f25bebffcb0118c",
+      "size": 5161,
+      "observedOn": "2026-12-12",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response bytes rechecked locally; no mainland ISP availability or throughput guarantee."
+    },
+    "sourceMeasurements": [
+      {
+        "url": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+        "sha256": "c19b8d8193ea2972e81a8d783128e24bfc4a42ee358721ef3f25bebffcb0118c",
+        "size": 5161,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/by-name/au/audacity/package.nix",
+        "sha256": "c19b8d8193ea2972e81a8d783128e24bfc4a42ee358721ef3f25bebffcb0118c",
+        "size": 5161,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      }
+    ],
+    "packageMetadata": {
+      "x86_64-linux": {
+        "attribute": "audacity",
+        "mainProgram": "audacity",
+        "version": "4.0.0",
+        "licenseSpdxIds": [
+          "CC-BY-3.0",
+          "GPL-2.0-or-later",
+          "GPL-3.0-only"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/au/audacity/package.nix:185"
+      },
+      "aarch64-linux": {
+        "attribute": "audacity",
+        "mainProgram": "audacity",
+        "version": "4.0.0",
+        "licenseSpdxIds": [
+          "CC-BY-3.0",
+          "GPL-2.0-or-later",
+          "GPL-3.0-only"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/au/audacity/package.nix:185"
+      }
+    }
+  },
+  {
+    "appId": "thunderbird",
+    "nixpkgsRevision": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "path": "pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+    "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+    "gitBlobSha1": "79fa939872f8afdd2d42539c598ac3593bfd2f8e",
+    "size": 1104,
+    "sha256": "8e439cd0944cc0a3da63c14c26f0a7b6020cd302e30c42569ddae9983dfa9a74",
+    "verifiedAt": "2026-12-12",
+    "verification": "Locally rehashed the pinned source tree and both coordinator-provided response files (global/CN): byte-identical SHA-256 and size. Git blob SHA-1 is computed from local pinned bytes, not a separate GitHub API measurement. Both Linux package metadata records were evaluated independently on pk4; no build or desktop acceptance is claimed.",
+    "cnCandidate": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+    "architectures": [
+      "x86_64-linux",
+      "aarch64-linux"
+    ],
+    "payloadKind": "nixpkgs-recipe-source",
+    "mirrorMeasurement": {
+      "candidateUrl": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+      "status": "measured",
+      "sha256": "8e439cd0944cc0a3da63c14c26f0a7b6020cd302e30c42569ddae9983dfa9a74",
+      "size": 1104,
+      "observedOn": "2026-12-12",
+      "connection": "mm4",
+      "reportedBy": "coordinator",
+      "scope": "Exact response bytes rechecked locally; no mainland ISP availability or throughput guarantee."
+    },
+    "sourceMeasurements": [
+      {
+        "url": "https://cdn.jsdmirror.com/gh/NixOS/nixpkgs@f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+        "sha256": "8e439cd0944cc0a3da63c14c26f0a7b6020cd302e30c42569ddae9983dfa9a74",
+        "size": 1104,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/NixOS/nixpkgs/f13cc2263db2091fb4650f8029eb334455cbde33/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix",
+        "sha256": "8e439cd0944cc0a3da63c14c26f0a7b6020cd302e30c42569ddae9983dfa9a74",
+        "size": 1104,
+        "observedOn": "2026-12-12",
+        "reportedBy": "coordinator"
+      }
+    ],
+    "packageMetadata": {
+      "x86_64-linux": {
+        "attribute": "thunderbird",
+        "mainProgram": "thunderbird",
+        "version": "161.0",
+        "licenseSpdxIds": [
+          "MPL-2.0"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix:22"
+      },
+      "aarch64-linux": {
+        "attribute": "thunderbird",
+        "mainProgram": "thunderbird",
+        "version": "161.0",
+        "licenseSpdxIds": [
+          "MPL-2.0"
+        ],
+        "supported": true,
+        "position": "/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix:22"
+      }
+    }
   }
 ]

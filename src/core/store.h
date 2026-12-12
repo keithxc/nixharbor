@@ -18,6 +18,9 @@ class Store {
     Store& operator=(const Store&) = delete;
     // appId -> installed version, including apps removed from the latest catalog.
     std::map<std::string, std::string> installed() const;
+    // One retained prior version per app; restoring consumes it without creating redo history.
+    std::map<std::string, std::string> previousVersions() const;
+    void restorePrevious(const std::string& id, const std::string& expectedVersion = {});
     void install(const App&, Region);
     void cancel(const std::string&);
     std::map<std::string, Task> tasks() const;

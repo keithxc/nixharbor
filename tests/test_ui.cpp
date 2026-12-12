@@ -52,15 +52,24 @@ template <class F> void until(F condition, const char* message) {
         settle(10);
     require(condition(), message);
 }
+QPushButton* visibleButton(QWidget& w, const char* name) {
+    for (auto* b : w.findChildren<QPushButton*>(name))
+        if (b->isVisibleTo(&w))
+            return b;
+    return nullptr;
+}
 QPushButton* button(QWidget& w, const char* name) {
-    auto* b = w.findChild<QPushButton*>(name);
-    require(b, std::string("Missing action: ") + name);
-    return b;
+    const auto why = std::string("Missing visible action: ") + name;
+    until([&] { return visibleButton(w, name) != nullptr; }, why.c_str());
+    return visibleButton(w, name);
 }
 void click(QWidget& w, const char* name) {
-    auto* b = button(w, name);
-    require(b->isEnabled(), std::string("Disabled: ") + name);
-    b->click();
+    const auto why = std::string("Action unavailable: ") + name;
+    until([&] {
+        const auto* b = visibleButton(w, name);
+        return b && b->isEnabled();
+    }, why.c_str());
+    visibleButton(w, name)->click();
     settle();
 }
 void publisherAgreement(QMessageBox& box, const QUrl& expected) {
@@ -235,7 +244,9 @@ void geometry(QWidget& w, bool widths = true) {
         if (label->isVisibleTo(&w) && !label->text().isEmpty()) {
             require(label->width() > 20, "Label has no room: " + label->text().toStdString());
             int need = label->heightForWidth(label->width());
-            require(need < 0 || label->height() + 3 >= need, "Clipped label: " + label->text().toStdString());
+            require(need < 0 || label->height() >= need,
+                    "Clipped label: " + label->text().toStdString() + " actual=" +
+                        std::to_string(label->height()) + " required=" + std::to_string(need));
         }
     for (auto* parent : w.findChildren<QWidget*>()) {
         if (!parent->layout())
@@ -306,6 +317,7 @@ void categoryReflow(bool zh, Appearance theme) {
         require(pill->y() == pills.front()->y(), "Wide category row did not compact");
 }
 } // namespace
+#include "ui_batch_rollback.h"
 int main(int argc, char** argv) {
     try {
         auto tests = qEnvironmentVariable("MYGIT_TESTS_DIR");
@@ -330,6 +342,7 @@ int main(int argc, char** argv) {
         if (base.pointSizeF() <= 0)
             base.setPointSizeF(12);
         auditSystemAppearance();
+        const auto signedCatalog = verifiedCatalog(home + "/catalog-state");
         for (const auto [theme, zh] : {std::pair{Appearance::Light, false}, {Appearance::Light, true},
                                      {Appearance::Dark, false}, {Appearance::Dark, true}})
             for (double scale : {1., 1.35}) {
@@ -342,6 +355,12 @@ int main(int argc, char** argv) {
                 f.setPointSizeF(base.pointSizeF() * scale);
                 app.setFont(f);
                 categoryReflow(zh, theme);
+                const auto w11 = evidence + "/" + appearanceName(theme) + "-" + (zh ? "zh_CN" : "en") +
+                                 (scale == 1. ? "" : "-135");
+                // All 12 signed apps: rows, icons, details, Update All and rollback per configuration.
+                wave11Matrix(signedCatalog, zh, config + "/preferences.ini", w11,
+                             (theme == Appearance::Light && !zh && scale == 1.) ||
+                                 (theme == Appearance::Dark && zh && scale != 1.));
                 auto m = model();
                 auto api = services(m);
                 api.preferencesFile = (config + "/preferences.ini").toStdString();
@@ -465,6 +484,8 @@ int main(int argc, char** argv) {
                 geometry(w);
                 require(w.findChild<QWidget*>("app_retired-app"), "Removed catalog app lost");
                 require(button(w, "install_vlc")->text() == (zh ? "更新" : "Update"), "Update missing");
+                require(!shown<QPushButton>(w, "update_all") && !shown<QLabel>(w, "update_banner"),
+                        "Update All offered for a single update");
                 shot(w, evidence + "/" + suffix + "-myapps.png");
                 click(w, "open_vlc");
                 until(
@@ -489,8 +510,10 @@ int main(int argc, char** argv) {
                     m->failOpen = false;
                     m->tasks["vlc"] = {TaskState::Paused, 0, 100, "digest mismatch"};
                 }
-                until([&] { return button(w, "install_vlc")->text() == (zh ? "重试" : "Retry"); },
-                      "Update failure missing");
+                until([&] {
+                    auto* retry = shown<QPushButton>(w, "install_vlc");
+                    return retry && retry->text() == (zh ? "重试" : "Retry");
+                }, "Update failure missing");
                 require(button(w, "open_vlc")->isEnabled(), "Failed update lost old app");
                 geometry(w);
                 shot(w, evidence + "/" + suffix + "-failed-update.png");
@@ -679,8 +702,10 @@ int main(int argc, char** argv) {
                 }
                 until([&] { return w.findChild<QPushButton*>("cancel_alacritty"); }, "Progress missing");
                 click(w, "cancel_alacritty");
-                until([&] { return w.findChild<QPushButton*>("install_alacritty"); },
-                      "Retry after cancellation missing");
+                until([&] {
+                    auto* retry = shown<QPushButton>(w, "install_alacritty");
+                    return retry && retry->isEnabled();
+                }, "Retry after cancellation missing");
                 {
                     std::lock_guard l(m->mutex);
                     m->installError = "Insufficient disk space: need 1234567 more bytes (1.18 MiB)";
@@ -742,9 +767,22 @@ int main(int argc, char** argv) {
                 require(reopened.findChild<QComboBox*>("region")->currentIndex() == 1,
                         "Region was not persisted");
             }
+        {
+            QSettings prefs(config + "/preferences.ini", QSettings::IniFormat);
+            prefs.setValue("language", "en");
+            prefs.setValue("region", 2);
+            prefs.setValue("appearance", "light");
+            prefs.sync();
+            app.setFont(base);
+            const auto file = config + "/preferences.ini";
+            batchScenario(signedCatalog, file, evidence + "/w11-batch-fail-first.png", Batch::FailFirst);
+            batchScenario(signedCatalog, file, evidence + "/w11-batch-fail-middle.png", Batch::FailMiddle);
+            batchScenario(signedCatalog, file, evidence + "/w11-batch-stop.png", Batch::Stop);
+            staleRollback(signedCatalog, file);
+        }
         std::cout << "UI: Light/Dark, system changes, contrast, languages, scales, narrow layout, "
-                     "library, actions, probes, "
-                     "preferences and catalog failures passed\n";
+                     "library, actions, probes, preferences, catalog failures, 12 signed apps, "
+                     "Update All and rollback passed\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "UI failure: " << e.what() << '\n';

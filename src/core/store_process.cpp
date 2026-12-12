@@ -47,13 +47,23 @@ Hooks hooks() {
 #endif
     return result;
 }
-Spec spec(const std::string& id) {
+const std::map<std::string, Spec>& specs() {
     static const std::map<std::string, Spec> allowed{{"vlc", {"vlc", "VLC"}},
                                                      {"wechat", {"wechat", "WeChat"}},
                                                      {"qq", {"qq", "QQ"}},
                                                      {"gimp", {"gimp", "GIMP"}},
                                                      {"inkscape", {"inkscape", "Inkscape"}},
-                                                     {"alacritty", {"alacritty", "Alacritty"}}};
+                                                     {"alacritty", {"alacritty", "Alacritty"}},
+                                                     {"firefox", {"firefox", "Firefox"}},
+                                                     {"libreoffice", {"libreoffice", "LibreOffice"}},
+                                                     {"vscodium", {"codium", "VSCodium"}},
+                                                     {"obs-studio", {"obs", "OBS Studio"}},
+                                                     {"audacity", {"audacity", "Audacity"}},
+                                                     {"thunderbird", {"thunderbird", "Thunderbird"}}};
+    return allowed;
+}
+Spec spec(const std::string& id) {
+    const auto& allowed = specs();
     auto found = allowed.find(id);
     if (found == allowed.end())
         throw std::runtime_error("Unsupported application ID");

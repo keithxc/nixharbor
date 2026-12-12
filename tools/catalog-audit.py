@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit all six catalog apps on both Linux architectures, without installing.
+"""Audit all twelve catalog apps on both Linux architectures, without installing.
 
 Offline: python3 tools/catalog-audit.py --catalog-tool /path/to/nixharbor-catalog-tool
 Eval: add --eval --vendor-dir /path/to/precache (wechat-{x86_64,aarch64}.deb).
@@ -28,6 +28,29 @@ APPS = {
     "gimp": ("GIMP Project", "GPL-3.0-or-later"),
     "inkscape": ("Inkscape Project", "GPL-3.0-or-later"),
     "alacritty": ("Alacritty Project", "Apache-2.0"),
+    "firefox": ("Mozilla", "MPL-2.0"),
+    "libreoffice": ("The Document Foundation", "MPL-2.0 AND LGPL-3.0-or-later AND Apache-2.0"),
+    "vscodium": ("VSCodium Project", "MIT"),
+    "obs-studio": ("OBS Project", "GPL-2.0-or-later AND FDK-AAC"),
+    "audacity": ("Audacity Team", "GPL-2.0-or-later AND GPL-3.0-only AND CC-BY-3.0"),
+    "thunderbird": ("Mozilla", "MPL-2.0"),
+}
+# Independent expectations: never infer these from candidate/provenance/eval output.
+PACKAGES = {
+    "vlc": ("media", "pkgs/by-name/vl/vlc/package.nix", "vlc", "3.0.24", {"LGPL-2.1-or-later"}),
+    "wechat": ("communication", "pkgs/by-name/we/wechat/package.nix", "wechat", "4.1.13.29", {"unfree"}),
+    "qq": ("communication", "pkgs/by-name/qq/qq/package.nix", "qq", "3.2.35-2026-11-03", {"unfree"}),
+    "gimp": ("graphics", "pkgs/applications/graphics/gimp/default.nix", "gimp", "3.2.8", {"GPL-3.0-or-later"}),
+    "inkscape": ("graphics", "pkgs/applications/graphics/inkscape/default.nix", "inkscape", "1.4.4", {"GPL-3.0-or-later"}),
+    "alacritty": ("utilities", "pkgs/by-name/al/alacritty/package.nix", "alacritty", "0.17.0", {"Apache-2.0"}),
+    "firefox": ("internet", "pkgs/applications/networking/browsers/firefox/wrapper.nix", "firefox", "161.0.1", {"MPL-2.0"}),
+    "libreoffice": ("office", "pkgs/applications/office/libreoffice/default.nix", "libreoffice", "26.8.3.1",
+                    {"MPL-2.0", "LGPL-3.0-or-later", "Apache-2.0"}),
+    "vscodium": ("development", "pkgs/applications/editors/vscode/vscodium.nix", "codium", "1.143.17232", {"MIT"}),
+    "obs-studio": ("media", "pkgs/applications/video/obs-studio/default.nix", "obs", "33.0.3", {"GPL-2.0-or-later", "FDK-AAC"}),
+    "audacity": ("media", "pkgs/by-name/au/audacity/package.nix", "audacity", "4.0.0",
+                 {"GPL-2.0-or-later", "GPL-3.0-only", "CC-BY-3.0"}),
+    "thunderbird": ("communication", "pkgs/applications/networking/mailreaders/thunderbird/wrapper.nix", "thunderbird", "161.0", {"MPL-2.0"}),
 }
 TERMS = {
     "wechat": "https://weixin.qq.com/cgi-bin/readtemplate?lang=zh_CN&t=weixin_agreement&s=default",
@@ -98,7 +121,9 @@ def provenance_audit(entries, apps, revision):
                     lambda e: e["appId"], APPS, "recipe provenance")
     metadata = keyed([e for e in entries if "upstreamPins" in e],
                      lambda e: e["appId"], TERMS, "metadata provenance")
-    paths = {app: entry["path"] for app, entry in recipes.items()}
+    paths = {app: expected[1] for app, expected in PACKAGES.items()}
+    require(all(entry["path"] == paths[app] for app, entry in recipes.items()),
+            "recipe provenance path differs from reviewed package")
     for entry in entries:
         if "path" in entry:
             path = entry["path"]
@@ -122,8 +147,9 @@ def provenance_audit(entries, apps, revision):
         require(len(entry["architectures"]) == 2 and set(entry["architectures"]) == set(ARCHES),
                 f"{app_id}: provenance architectures differ")
         measured = entry["mirrorMeasurement"]
-        require(measured["candidateUrl"] == mirror and all(measured[k] == entry[k]
-                for k in ("sha256", "size")), f"{app_id}: mirror measurement differs")
+        require(measured["candidateUrl"] == mirror and measured.get("status", "measured") == "measured"
+                and all(measured[k] == entry[k] for k in ("sha256", "size")),
+                f"{app_id}: mirror measurement differs")
         require(entry["verifiedAt"] == app["lastVerifiedDate"] == measured["observedOn"],
                 f"{app_id}: verification dates differ")
         for artifact in app["artifacts"]:
@@ -170,9 +196,9 @@ def offline(args, report):
         verify += ["--now", args.now]
     signed = run(verify, args.timeout)
     require(signed.get("trust") == "embedded", "runtime embedded signature trust required")
+    report["signature"] = signed
     require(signed.get("sha256") == hashlib.sha256(args.catalog.read_bytes()).hexdigest(),
             "verified catalog digest differs")
-    report["signature"] = signed
     catalog, schema = load_json(args.catalog), load_json(args.schema)
     require(schema.get("$schema") == "https://json-schema.org/draft/2020-12/schema",
             "schema must declare draft 2020-12")
@@ -185,7 +211,7 @@ def offline(args, report):
     require(not errors, "schema: " + "; ".join(f"{e.json_path}: {e.message}" for e in errors[:8]))
     report["schema"] = {"draft": "2020-12", "formatChecker": True, "ok": True}
     apps = keyed(catalog["apps"], lambda app: app["appId"], APPS, "catalog app")
-    require(signed.get("apps") == 6 and signed.get("catalogVersion") == catalog["catalogVersion"],
+    require(signed.get("apps") == len(APPS) and signed.get("catalogVersion") == catalog["catalogVersion"],
             "runtime catalog summary differs")
     # The production verifier enforces recipe URL/revision allowlists; eval
     # executes the actual recipe's attribute selection, without parsing code.
@@ -193,6 +219,8 @@ def offline(args, report):
         publisher, license_id = APPS[app_id]
         require((app["publisher"], app["license"]) == (publisher, license_id),
                 f"{app_id}: publisher/license differs")
+        require((app["category"], app["version"]) == (PACKAGES[app_id][0], PACKAGES[app_id][3]),
+                f"{app_id}: category/version differs from reviewed pin")
         require(app["requiresConsent"] == (app_id in TERMS), f"{app_id}: consent differs")
         require(all(isinstance(app[k], str) and app[k].strip()
                     for k in ("publisher", "license", "redistribution", "lastVerifiedDate")),
@@ -215,6 +243,36 @@ def nix_string(value):
     return json.dumps(str(value)).replace("${", r"\${")
 
 
+def check_package(app_id, arch, evaluated):
+    category, path, executable, version, license_ids = PACKAGES[app_id]
+    require(evaluated["attribute"] == app_id and evaluated["recipePath"] == path
+            and evaluated["category"] == category, f"{app_id}/{arch}: package selection differs")
+    require(evaluated["mainProgram"] == executable, f"{app_id}/{arch}: executable differs")
+    require(evaluated["system"] == arch and evaluated["supported"] is True,
+            f"{app_id}/{arch}: package architecture differs")
+    require(evaluated["version"] == version, f"{app_id}/{arch}: package version differs")
+    licenses = evaluated["licenses"]
+    require(isinstance(licenses, list) and len(licenses) == len(license_ids)
+            and {item["id"] for item in licenses} == license_ids,
+            f"{app_id}/{arch}: pinned license set differs")
+    require(all(item["free"] is (app_id not in TERMS) for item in licenses),
+            f"{app_id}/{arch}: license freedom differs")
+    require(evaluated["derivation"].startswith("/nix/store/") and evaluated["derivation"].endswith(".drv")
+            and evaluated["output"].startswith("/nix/store/"), f"{app_id}/{arch}: missing evaluated derivation/output")
+
+
+def check_tree(tree, records):
+    tree = tree.resolve()
+    require(tree.is_dir(), f"pinned tree is not locally readable: {tree}")
+    for (app_id, path), entry in records.items():
+        if "path" in entry:
+            source = (tree / path).resolve()
+            require(source.is_relative_to(tree), "provenance path escapes pinned tree")
+            check_bytes(source, entry, git_blob=True)
+            if path.endswith("/sources.json"):
+                require(load_json(source) == entry["upstreamPins"], f"{app_id}: upstreamPins differ from real bytes")
+
+
 def evaluate(args, report, catalog, apps, paths, records):
     require(args.vendor_dir is not None, "--eval requires --vendor-dir with both precached WeChat debs")
     revision = catalog["nixpkgsRevision"]
@@ -223,15 +281,8 @@ def evaluate(args, report, catalog, apps, paths, records):
                  f'{{ revision = {nix_string(revision)}; system = "x86_64-linux"; }}).tree')
     logical_tree = run(command + ["--expr", f"toString ({tree_expr})"], args.timeout)
     tree = (args.pinned_tree_dir or Path(logical_tree)).resolve()
-    require(tree.is_dir(), f"pinned tree is not locally readable: {tree}")
     report.update({"pinnedTree": logical_tree, "pinnedTreeDir": str(tree)})
-    for (app_id, path), entry in records.items():
-        if "path" in entry:
-            source = (tree / path).resolve()
-            require(source.is_relative_to(tree), "provenance path escapes pinned tree")
-            check_bytes(source, entry, git_blob=True)
-            if path.endswith("/sources.json"):
-                require(load_json(source) == entry["upstreamPins"], f"{app_id}: upstreamPins differ from real bytes")
+    check_tree(tree, records)
     failures = []
     for row in report["artifacts"]:
         app_id, arch = row["appId"], row["arch"]
@@ -251,23 +302,9 @@ def evaluate(args, report, catalog, apps, paths, records):
                 argv += ["--argstr", key, value]
             evaluated = run(argv, args.timeout)
             row["package"] = evaluated
-            require(evaluated["system"] == arch and evaluated["supported"], f"{app_id}/{arch}: package architecture differs")
-            require(evaluated["version"] == app["version"], f"{app_id}/{arch}: package version differs")
-            licenses = evaluated["licenses"]
-            if app_id in TERMS:
-                require(licenses and all(not item["free"] for item in licenses), f"{app_id}: expected unfree package")
-            else:
-                ids = {item["id"] for item in licenses}
-                # This pin labels VLC packaging LGPL, while the signed player
-                # license is GPL. Only this reviewed pair may differ.
-                difference = (app_id == "vlc" and revision == "f13cc2263db2091fb4650f8029eb334455cbde33"
-                              and app["license"] == "GPL-2.0-or-later" and ids == {"LGPL-2.1-or-later"})
-                require((ids == {app["license"]} or difference) and all(item["free"] for item in licenses),
-                        f"{app_id}: upstream license differs")
-                if difference:
-                    row["licenseDifference"] = "Pinned VLC packaging: LGPL-2.1-or-later; signed player: GPL-2.0-or-later"
-            require(evaluated["derivation"].endswith(".drv") and evaluated["output"].startswith("/nix/store/"),
-                    f"{app_id}/{arch}: missing evaluated derivation/output")
+            check_package(app_id, arch, evaluated)
+            if app_id == "vlc":
+                row["licenseDifference"] = "Pinned VLC packaging: LGPL-2.1-or-later; catalog player: GPL-2.0-or-later"
             if app_id == "wechat":
                 require(evaluated["source"]["sha256"] == artifact["sha256"] and evaluated["source"]["passthruMatches"],
                         f"{app_id}/{arch}: actual recipe source differs")
@@ -287,13 +324,13 @@ def main():
     parser.add_argument("--schema", type=Path, help="default: repo/catalog/schema.json")
     parser.add_argument("--provenance", type=Path, help="default: repo/catalog/source-provenance.json")
     parser.add_argument("--now", help="UTC passed to the runtime verifier; default: actual clock")
-    parser.add_argument("--eval", action="store_true", help="evaluate all 12 actual recipes; never build/install")
+    parser.add_argument("--eval", action="store_true", help="evaluate all 24 actual recipes; never build/install")
     parser.add_argument("--vendor-dir", type=Path, help="explicit directory containing wechat-x86_64.deb and wechat-aarch64.deb")
-    parser.add_argument("--pinned-tree-dir", type=Path, help="physical pinned tree directory for a diverted Nix store; default: evaluated tree")
+    parser.add_argument("--pinned-tree-dir", type=Path, help="verify source bytes in this physical pinned tree (also works offline)")
     parser.add_argument("--nix-instantiate", default="nix-instantiate")
     parser.add_argument("--timeout", type=int, default=300, help="per-command timeout in seconds (default: 300)")
     args = parser.parse_args()
-    report = {"ok": False, "mode": "eval" if args.eval else "offline", "expectedArtifacts": 12,
+    report = {"ok": False, "mode": "eval" if args.eval else "offline", "expectedArtifacts": 24,
               "artifacts": [], "errors": [], "scope": "integrity/evaluation; no build, install or persistent rollback acceptance"}
     try:
         require(args.timeout > 0, "--timeout must be positive")
@@ -305,8 +342,14 @@ def main():
         if args.vendor_dir:
             args.vendor_dir = args.vendor_dir.resolve()
         inputs = offline(args, report)
+        if args.pinned_tree_dir and not args.eval:
+            check_tree(args.pinned_tree_dir, inputs[3])
+            report["pinnedTreeDir"] = str(args.pinned_tree_dir.resolve())
         if args.eval:
             evaluate(args, report, *inputs)
+        keyed(report["artifacts"], lambda row: (row["appId"], row["arch"]),
+              {(app, arch) for app in APPS for arch in ARCHES}, "audit result")
+        require(len(report["artifacts"]) == 24, "expected exactly 24 audit results")
         report["ok"] = True
     except (AuditError, OSError, ValueError, KeyError, TypeError, IndexError, subprocess.TimeoutExpired) as error:
         report["errors"].append(str(error))

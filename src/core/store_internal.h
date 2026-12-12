@@ -12,11 +12,12 @@ struct Spec {
     std::string bin, name;
 };
 Spec spec(const std::string&);
+const std::map<std::string, Spec>& specs();
 struct Hooks {
     std::function<fs::path(const Artifact&, Region, const fs::path&, std::stop_token, Progress)> fetch;
     std::function<void(const std::vector<std::string>&, std::stop_token, bool)> execute;
     std::function<std::string()> nixExecutable;
-    // Tests override only platform detection and transaction fault injection.
+    // Tests override platform detection and worker/transaction checkpoints.
     bool linuxPlatform{};
     std::function<void(const std::string&)> checkpoint;
 };
@@ -35,12 +36,16 @@ std::string read(const fs::path&);
 void syncDir(const fs::path&);
 struct Lock {
     int fd{-1};
-    Lock(const fs::path&, std::stop_token = {});
+    Lock(const fs::path&, std::stop_token = {}, bool wait = true);
     ~Lock();
     Lock(const Lock&) = delete;
 };
 Json manifest(const fs::path&);
-void recover(const fs::path&, const fs::path&);
+void validateManifest(const fs::path&, const Json&);
+bool rootPath(const fs::path&, const std::string&, const Json&);
+void pruneRoots(const fs::path&, const Json&, const std::string& lockedId = {});
+// Caller holds store.lock. Returns true only when a journal was recovered.
+bool recover(const fs::path&, const fs::path&);
 void transact(const fs::path& state, const fs::path& menu, Json next, const std::string& id,
               const std::string* desktop, const Hooks&);
 std::string desktopEntry(const std::string&, const fs::path&);

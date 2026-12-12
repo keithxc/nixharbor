@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QFontMetricsF>
 #include <QGridLayout>
+#include <QIconEngine>
 #include <QLabel>
 #include <QPainter>
 #include <QPainterPath>
@@ -33,17 +34,22 @@ QLabel* text(const QString& value, const QString& role, QWidget* parent) {
     l->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     return l;
 }
-QIcon appIcon(const QString& id, int size) {
-    QPixmap pix(size, size);
-    pix.fill(Qt::transparent);
-    QPainter p(&pix);
+namespace {
+// Keep the artwork in an 80-unit square; the engine renders it at the requested
+// pixel resolution instead of enlarging a previously rasterized icon.
+void drawAppIcon(QPainter& p, const QString& id) {
     p.setRenderHint(QPainter::Antialiasing);
-    p.scale(size / 80., size / 80.);
     QColor bg = id == "vlc"        ? QColor("#f4dfc6")
                 : id == "wechat"   ? QColor("#dcebdc")
                 : id == "qq"       ? QColor("#dce7ee")
                 : id == "gimp"     ? QColor("#e9dfd5")
                 : id == "inkscape" ? QColor("#e0e1ee")
+                : id == "firefox"  ? QColor("#ede3d8")
+                : id == "libreoffice" ? QColor("#e4e9dd")
+                : id == "vscodium" ? QColor("#dfe8e5")
+                : id == "obs-studio" ? QColor("#e6e5df")
+                : id == "audacity" ? QColor("#e5e7df")
+                : id == "thunderbird" ? QColor("#e0e8e7")
                                    : QColor("#dce8e5");
     p.setPen(Qt::NoPen);
     p.setBrush(bg);
@@ -104,6 +110,117 @@ QIcon appIcon(const QString& id, int size) {
         p.setBrush(QColor("#284e49"));
         p.setPen(Qt::NoPen);
         p.drawEllipse(QRectF(43, 50, 9, 12));
+    } else if (id == "firefox") {
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#527a75"));
+        p.drawEllipse(QRectF(22, 23, 39, 39));
+        p.setPen(QPen(QColor("#a8bcb2"), 2));
+        p.drawArc(QRectF(30, 25, 22, 34), 75 * 16, 225 * 16);
+        p.drawArc(QRectF(24, 32, 35, 18), 185 * 16, 170 * 16);
+        QPainterPath fox;
+        fox.moveTo(20, 20);
+        fox.lineTo(31, 28);
+        fox.lineTo(39, 17);
+        fox.lineTo(40, 29);
+        fox.lineTo(52, 33);
+        fox.lineTo(43, 40);
+        fox.lineTo(34, 37);
+        fox.cubicTo(28, 43, 33, 54, 44, 55);
+        fox.cubicTo(57, 56, 65, 46, 62, 31);
+        fox.cubicTo(75, 48, 60, 68, 41, 67);
+        fox.cubicTo(19, 67, 11, 51, 17, 36);
+        fox.lineTo(20, 20);
+        p.fillPath(fox, QColor("#b58159"));
+        QPainterPath tail;
+        tail.moveTo(18, 40);
+        tail.cubicTo(17, 57, 34, 65, 47, 61);
+        tail.cubicTo(33, 61, 25, 54, 27, 46);
+        tail.closeSubpath();
+        p.fillPath(tail, QColor("#d4b28b"));
+    } else if (id == "libreoffice") {
+        QPainterPath page;
+        page.moveTo(24, 16);
+        page.lineTo(45, 16);
+        page.lineTo(59, 30);
+        page.lineTo(59, 64);
+        page.lineTo(24, 64);
+        page.closeSubpath();
+        p.setPen(QPen(QColor("#53735c"), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(QColor("#faf8ee"));
+        p.drawPath(page);
+        p.setBrush(QColor("#a9bba0"));
+        p.drawPolygon(QPolygonF{QPointF(45, 16), QPointF(45, 30), QPointF(59, 30)});
+        p.drawLine(32, 40, 50, 40);
+        p.drawLine(32, 47, 50, 47);
+        p.drawLine(32, 54, 44, 54);
+    } else if (id == "vscodium") {
+        // The crossed ribbon and its open right-hand loop stay legible at 24 px.
+        const QPolygonF ribbon{QPointF(57, 16), QPointF(67, 21), QPointF(67, 59),
+                               QPointF(57, 64), QPointF(32, 46), QPointF(21, 55),
+                               QPointF(14, 49), QPointF(25, 40), QPointF(14, 31),
+                               QPointF(21, 25), QPointF(32, 34)};
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#527f77"));
+        p.drawPolygon(ribbon);
+        p.setBrush(bg);
+        p.drawPolygon(QPolygonF{QPointF(56, 29), QPointF(41, 40), QPointF(56, 51)});
+        p.setPen(QPen(QColor("#a6bcb1"), 2.5, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(60, 25, 60, 55);
+    } else if (id == "obs-studio") {
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#405650"));
+        p.drawEllipse(QRectF(13, 13, 54, 54));
+        p.save();
+        p.translate(40, 40);
+        for (int blade = 0; blade < 3; ++blade) {
+            QPainterPath swirl;
+            swirl.moveTo(-2, 1);
+            swirl.cubicTo(-17, 5, -25, -9, -16, -19);
+            swirl.cubicTo(-20, -6, -8, -2, -2, -7);
+            swirl.cubicTo(6, -15, 16, -8, 15, -1);
+            swirl.cubicTo(10, -7, 3, -6, -2, 1);
+            p.fillPath(swirl, QColor("#e4e7dc"));
+            p.rotate(120);
+        }
+        p.restore();
+    } else if (id == "audacity") {
+        p.setPen(QPen(QColor("#4f706c"), 7, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(QRectF(18, 17, 44, 49), 0, 180 * 16);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#4f706c"));
+        p.drawRoundedRect(QRectF(15, 37, 11, 25), 4, 4);
+        p.drawRoundedRect(QRectF(54, 37, 11, 25), 4, 4);
+        p.setPen(QPen(QColor("#b08a5b"), 3, Qt::SolidLine, Qt::RoundCap));
+        const int heights[] = {8, 18, 30, 16, 24, 10};
+        for (int i = 0; i < 6; ++i)
+            p.drawLine(QPointF(30 + i * 4, 46 - heights[i] / 2.),
+                       QPointF(30 + i * 4, 46 + heights[i] / 2.));
+    } else if (id == "thunderbird") {
+        QPainterPath bird;
+        bird.moveTo(60, 27);
+        bird.cubicTo(55, 14, 38, 11, 26, 20);
+        bird.cubicTo(11, 29, 10, 50, 25, 62);
+        bird.lineTo(20, 65);
+        bird.cubicTo(43, 74, 67, 60, 66, 39);
+        bird.lineTo(60, 27);
+        p.fillPath(bird, QColor("#587c80"));
+        p.setPen(QPen(QColor("#385e63"), 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(QColor("#f6f5e9"));
+        p.drawRoundedRect(QRectF(26, 34, 35, 24), 3, 3);
+        p.drawPolyline(QPolygonF{QPointF(28, 37), QPointF(43, 48), QPointF(59, 37)});
+        QPainterPath wing;
+        wing.moveTo(22, 27);
+        wing.cubicTo(17, 40, 20, 53, 36, 59);
+        wing.lineTo(29, 50);
+        wing.lineTo(35, 49);
+        wing.cubicTo(23, 43, 24, 36, 28, 30);
+        wing.closeSubpath();
+        p.fillPath(wing, QColor("#a3b8b4"));
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#c3aa7d"));
+        p.drawPolygon(QPolygonF{QPointF(57, 25), QPointF(68, 30), QPointF(57, 33)});
+        p.setBrush(QColor("#f6f5e9"));
+        p.drawEllipse(QPointF(52, 26), 2, 2);
     } else {
         QPainterPath nib;
         nib.moveTo(20, 58);
@@ -116,7 +233,66 @@ QIcon appIcon(const QString& id, int size) {
         p.drawEllipse(QPointF(42, 35), 4, 4);
         p.drawLine(19, 64, 61, 64);
     }
-    return QIcon(pix);
+}
+class AppIconEngine final : public QIconEngine {
+  public:
+    AppIconEngine(const QString& id, int size)
+        : id_(id), size_(size > 0 ? std::clamp(size, 1, 4096) : 80) {}
+    QIconEngine* clone() const override { return new AppIconEngine(*this); }
+    QString key() const override { return QStringLiteral("NixHarborAppIcon"); }
+    bool isNull() override { return false; }
+    QSize actualSize(const QSize& size, QIcon::Mode, QIcon::State) override {
+        const int side = boundedSide(size);
+        return QSize(side, side);
+    }
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode, QIcon::State) override {
+        if (!painter || rect.isEmpty())
+            return;
+        painter->save();
+        const qreal side = std::min(rect.width(), rect.height());
+        painter->translate(rect.x() + (rect.width() - side) / 2,
+                           rect.y() + (rect.height() - side) / 2);
+        painter->scale(side / 80., side / 80.);
+        drawAppIcon(*painter, id_);
+        painter->restore();
+    }
+    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override {
+        return render(boundedSide(size), 1., mode, state);
+    }
+    QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State state,
+                         qreal scale) override {
+        if (!std::isfinite(scale) || scale <= 0)
+            scale = 1.;
+        // Before Qt 6.8 QIcon passes a physical pixel size here; newer Qt
+        // passes a logical size. In both cases render once at physical size.
+#if QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+        const int pixels = boundedSide(size);
+#else
+        const int pixels = int(std::clamp(std::ceil(boundedSide(size) * scale), 1., 4096.));
+#endif
+        return render(pixels, scale, mode, state);
+    }
+
+  private:
+    int boundedSide(const QSize& size) const {
+        return size.isEmpty() ? size_ : std::clamp(std::min(size.width(), size.height()), 1, 4096);
+    }
+    QPixmap render(int pixels, qreal scale, QIcon::Mode mode, QIcon::State state) {
+        QPixmap pix(pixels, pixels);
+        pix.fill(Qt::transparent);
+        {
+            QPainter painter(&pix);
+            paint(&painter, QRect(0, 0, pixels, pixels), mode, state);
+        }
+        pix.setDevicePixelRatio(scale);
+        return pix;
+    }
+    QString id_;
+    int size_;
+};
+} // namespace
+QIcon appIcon(const QString& id, int size) {
+    return QIcon(new AppIconEngine(id, size));
 }
 FlowLayout::FlowLayout(QWidget* parent) : QLayout(parent) {
     setContentsMargins(0, 0, 0, 0);
