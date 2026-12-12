@@ -18,12 +18,18 @@ In **My Apps**, choose **Update All** when several apps have updates. The queue 
 
 在**我的应用**中点击**全部更新**，即可按顺序更新有新版本的应用。某款应用下载失败时，队列会继续处理其余应用。更新成功后可以选择**恢复上一版本**，保留个人文件和设置。
 
+## Export diagnostics · 导出诊断信息
+
+For help with an install or a slow mirror, open **Settings**, select the app and download region, then click **Check connection**. **Export diagnostics** saves a local JSON file you can review and attach to an issue. It includes the verified catalog version and signing-key fingerprint, installed and previous app versions, available disk space, and up to 64 recent transaction outcomes. The last completed connection check supplies the app, region, reachability and latency. The report uses app IDs and structured outcomes and omits usernames, file paths, mirror URLs, credentials and raw error text.
+
+遇到安装失败或镜像缓慢时，打开**设置**，选择应用和下载地区，点击**检测连接**。点**导出诊断信息**保存 JSON 文件，检查后即可随问题反馈附上。报告会列出可连接的镜像数量和延迟，尚未检测时会标明缺少测量数据。
+
 ## Build and test
 
-Use a C++20 compiler, CMake, Qt 6 Widgets, OpenSSL, libcurl and nlohmann/json. The core library has no Qt dependency. On mm4 and pk4, resolve the checkout's external build paths first. Run the following commands from the project directory.
+Use a C++20 compiler, CMake, Qt 6 Widgets, OpenSSL, libcurl and nlohmann/json. The core library has no Qt dependency. In the mygit workspace, resolve the checkout's build paths first. Run the following commands from the project directory.
 
 ```sh
-build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task sprint-dec12-w11 --shell) || exit 1
+build_paths=$(python3 ../tools/build-paths.py --project nixharbor --task local-verification --shell --create) || exit 1
 eval "$build_paths"
 mkdir -p "$MYGIT_WORK_DIR" "$MYGIT_TESTS_DIR/tmp" "$MYGIT_CACHE_DIR" "$MYGIT_EVIDENCE_DIR/screenshots"
 export TMPDIR="$MYGIT_TESTS_DIR/tmp"
@@ -87,6 +93,6 @@ ctest --test-dir "$MYGIT_WORK_DIR/cmake.noindex" -V -R '^test_(catalog|mirror|ui
 
 ## Phase 1 acceptance
 
-Wave 10B verified all 12 catalog recipes against the pinned Nixpkgs on pk4. Native Release and ASan/UBSan each passed all eight CTest cases on both mm4 and pk4. The packaged Linux storefront loaded the six signed catalog v3 entries in English and Simplified Chinese with both light and dark appearance.
+On x86_64 NixOS, Wave 12B verified the packaged storefront with all twelve signed catalog v4 entries in English and Simplified Chinese, in both light and dark appearance. All 24 app and architecture combinations instantiated against the pinned Nixpkgs. Per-user tests installed Alacritty 0.17.0 and upgraded VLC from 3.0.23 to 3.0.24. After a deliberately invalid upgrade, restoring VLC in My Apps reopened the previous version and preserved the test playlist and settings.
 
 The release remains a prototype. Acceptance on a clean x86_64 KDE desktop includes launching the apps after reboot, opening a local video from the file manager, and logging in to WeChat and QQ to send Chinese text and a file. The network acceptance plan calls for cold installs and updates on two mainland ISPs and one overseas connection.

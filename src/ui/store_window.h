@@ -8,6 +8,7 @@
 #include <atomic>
 #include <deque>
 #include <set>
+#include <optional>
 #include <QStringList>
 #include <QPointer>
 class QVBoxLayout;
@@ -28,6 +29,7 @@ struct Services {
     std::filesystem::path preferencesFile;
     std::function<std::map<std::string, std::string>()> previousVersions;
     std::function<void(const std::string&, const std::string& expectedVersion)> restorePrevious;
+    std::function<std::string(const Catalog&, const std::optional<MirrorCheck>&)> diagnostics;
 };
 Services productionServices();
 class StoreWindow : public QMainWindow {
@@ -55,6 +57,12 @@ class StoreWindow : public QMainWindow {
     void remove(const std::string&, bool clearSettings = false);
     void probeControls(const App&);
     void probe(const App&);
+    QString mirrorSummary() const;
+    void updateMirrorSummary();
+    void exportDiagnostics();
+    void saveDiagnostics(const QString&);
+    void diagnosticsMessage(bool success);
+    void updateDiagnosticsAction();
     void run(std::function<void()> action, std::function<void(QString)> done);
     void error(const QString&);
     void savePreference(const char*, const QVariant&);
@@ -73,6 +81,9 @@ class StoreWindow : public QMainWindow {
     QStringList failedUpdates_;
     Region batchRegion_{Region::Auto};
     QPointer<QWidget> consentBox_;
+    QPointer<QWidget> diagnosticsDialog_;
+    std::optional<MirrorCheck> latestCheck_;
+    bool diagnosticsSaving_{};
     struct Worker {
         std::shared_ptr<std::atomic_bool> finished;
         std::jthread thread;

@@ -25,6 +25,9 @@ Services productionServices() {
             [](const Artifact& a, Region r, std::stop_token stop) { return probeMirrors(a, r, stop); },
             {},
             [store] { return store->previousVersions(); },
-            [store](const std::string& id, const std::string& version) { store->restorePrevious(id, version); }};
+            [store](const std::string& id, const std::string& version) { store->restorePrevious(id, version); },
+            [store](const Catalog& c, const std::optional<MirrorCheck>& check) {
+                return store->diagnostics(c, check);
+            }};
 }
 } // namespace nh::ui

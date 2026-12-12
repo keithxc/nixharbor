@@ -1,6 +1,6 @@
 #pragma once
 // Wave11 Discover checks against the real signed catalog. Included by test_ui.cpp after
-// its require/settle/until/geometry/shot helpers.
+// its require/settle/until/geometry helpers.
 #include "ui/store_window.h"
 #include <QDir>
 #include <QFrame>
@@ -17,6 +17,9 @@
 #include <string>
 #include <vector>
 namespace {
+void shot(QWidget& w, const QString& path) {
+    require(w.grab().save(path), "Screenshot failed");
+}
 const std::vector<std::string> kWave11Apps{"vlc",       "wechat",  "qq",          "gimp",
                                            "inkscape",  "alacritty", "firefox",   "libreoffice",
                                            "vscodium",  "obs-studio", "audacity", "thunderbird"};

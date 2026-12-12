@@ -1,5 +1,6 @@
 #include "store_window.h"
 #include "adaptive_ui.h"
+#include <QAbstractButton>
 #include <QComboBox>
 #include <QLabel>
 #include <QMessageBox>
@@ -12,6 +13,12 @@
 #include <algorithm>
 namespace nh::ui {
 namespace {
+template <class T> T* visibleChild(QWidget* root, const char* name) {
+    for (auto* child : root->findChildren<T*>(name))
+        if (child->isVisibleTo(root))
+            return child;
+    return nullptr;
+}
 QPushButton* action(const QString& label, const QString& name, QVBoxLayout* l, QObject* owner,
                     std::function<void()> fn) {
     auto* b = new QPushButton(label);
@@ -72,6 +79,7 @@ void StoreWindow::settings() {
     connect(region, &QComboBox::currentIndexChanged, this, [this](int n) {
         region_ = static_cast<Region>(n);
         savePreference("region", n);
+        updateMirrorSummary();
     });
     body_->addWidget(text(tr("Automatic checks available sources. Your choice applies to the next download.",
                              "自动模式会检查可用来源。更改地区后，从下一次下载生效。"),
@@ -115,6 +123,13 @@ void StoreWindow::settings() {
     body_->addWidget(label);
     action(tr("Check collection again", "重新检查应用目录"), "reload_catalog", body_, this,
            [this] { load(); })->setEnabled(!updating_);
+    auto* summary = text(mirrorSummary(), "muted");
+    summary->setObjectName("mirror_summary");
+    body_->addWidget(summary);
+    body_->addWidget(text(tr("Save a portable diagnostics report to a local JSON file you choose.",
+                             "将便携诊断报告保存到您选择的本地 JSON 文件。"), "muted"));
+    action(tr("Export diagnostics", "导出诊断信息"), "export_diagnostics", body_, this,
+           [this] { exportDiagnostics(); })->setEnabled(bool(api_.diagnostics) && !diagnosticsSaving_);
     body_->addStretch();
 }
 void StoreWindow::detail(const App& app) {
@@ -172,7 +187,7 @@ void StoreWindow::probeControls(const App& app) {
     start->setEnabled(!probing_ && start->property("probeAvailable").toBool());
     auto* stop = action(tr("Stop checking", "停止检测"), "stop_probe", body_, this, [this] {
         probeWorker_.request_stop();
-        if (auto* l = findChild<QLabel*>("probe_results"))
+        if (auto* l = visibleChild<QLabel>(root_, "probe_results"))
             l->setText(tr("Stopping…", "正在停止…"));
     });
     stop->setEnabled(probing_);
@@ -185,7 +200,7 @@ void StoreWindow::probe(const App& app) {
     const auto* artifact = artifactFor(app, hostArch());
     if (!artifact)
         return;
-    QPointer<QLabel> label = findChild<QLabel*>("probe_results");
+    QPointer<QLabel> label = visibleChild<QLabel>(root_, "probe_results");
     const auto region = region_;
     const auto location = region == Region::China    ? tr("Mainland China", "中国大陆")
                           : region == Region::Global ? tr("Global", "全球")
@@ -196,15 +211,15 @@ void StoreWindow::probe(const App& app) {
                  location);
     if (label)
         label->setText(context + "\n" + tr("Checking your connection…", "正在检测连接…"));
-    if (auto* b = findChild<QPushButton*>("probe"))
+    if (auto* b = visibleChild<QPushButton>(root_, "probe"))
         b->setEnabled(false);
-    if (auto* b = findChild<QPushButton*>("stop_probe"))
+    if (auto* b = visibleChild<QPushButton>(root_, "stop_probe"))
         b->setEnabled(true);
     probing_ = true;
     auto fn = api_.probe;
     auto alive = alive_;
     probeWorker_ =
-        std::jthread([this, fn, alive, region, label, context, a = *artifact](std::stop_token stop) {
+        std::jthread([this, fn, alive, region, label, context, id = app.appId, a = *artifact](std::stop_token stop) {
             std::vector<Probe> results;
             QString failure;
             try {
@@ -217,14 +232,18 @@ void StoreWindow::probe(const App& app) {
             if (alive->load())
                 QMetaObject::invokeMethod(
                     this,
-                    [this, alive, label, context, results, failure, cancelled = stop.stop_requested()] {
+                    [this, alive, label, context, id, region, results, failure, cancelled = stop.stop_requested()] {
                         if (!alive->load())
                             return;
                         probing_ = false;
-                        if (auto* b = findChild<QPushButton*>("probe"))
+                        if (auto* b = visibleChild<QPushButton>(root_, "probe"))
                             b->setEnabled(b->property("probeAvailable").toBool());
-                        if (auto* b = findChild<QPushButton*>("stop_probe"))
+                        if (auto* b = visibleChild<QPushButton>(root_, "stop_probe"))
                             b->setEnabled(false);
+                        if (!cancelled && failure.isEmpty()) {
+                            latestCheck_ = MirrorCheck{id, region, results};
+                            updateMirrorSummary();
+                        }
                         // A result belongs only to the view that started it, even after
                         // navigating/rebuilding.
                         if (!label)

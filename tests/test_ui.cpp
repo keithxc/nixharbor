@@ -293,9 +293,6 @@ void geometry(QWidget& w, bool widths = true) {
         geometry(w, false);
     }
 }
-void shot(QWidget& w, const QString& path) {
-    require(w.grab().save(path), "Screenshot failed");
-}
 void categoryReflow(bool zh, Appearance theme) {
     QWidget filters;
     auto* layout = new FlowLayout(&filters);
@@ -318,8 +315,12 @@ void categoryReflow(bool zh, Appearance theme) {
 }
 } // namespace
 #include "ui_batch_rollback.h"
+#include "ui_diagnostics.h"
+#include "ui_diagnostics_scale.h"
 int main(int argc, char** argv) {
     try {
+        if (argc == 5 && QByteArray(argv[1]) == "--diagnostics-dpr")
+            return diagnosticsDisplayMain(argc, argv);
         auto tests = qEnvironmentVariable("MYGIT_TESTS_DIR");
         require(!tests.isEmpty(), "MYGIT_TESTS_DIR required");
         auto home = tests + "/ui-isolated";
@@ -338,6 +339,7 @@ int main(int argc, char** argv) {
         auto evidence = qEnvironmentVariable("MYGIT_EVIDENCE_DIR") + "/screenshots/ui-review";
         require(!qEnvironmentVariable("MYGIT_EVIDENCE_DIR").isEmpty(), "MYGIT_EVIDENCE_DIR required");
         QDir().mkpath(evidence);
+        diagnosticsDisplayProcesses(tests, evidence);
         QFont base = app.font();
         if (base.pointSizeF() <= 0)
             base.setPointSizeF(12);
@@ -357,6 +359,8 @@ int main(int argc, char** argv) {
                 categoryReflow(zh, theme);
                 const auto w11 = evidence + "/" + appearanceName(theme) + "-" + (zh ? "zh_CN" : "en") +
                                  (scale == 1. ? "" : "-135");
+                diagnosticsMatrix(zh, config + "/preferences.ini",
+                                  w11 + "-w12-settings-diagnostics.png", theme == Appearance::Light && scale == 1.);
                 // All 12 signed apps: rows, icons, details, Update All and rollback per configuration.
                 wave11Matrix(signedCatalog, zh, config + "/preferences.ini", w11,
                              (theme == Appearance::Light && !zh && scale == 1.) ||
