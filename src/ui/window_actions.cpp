@@ -69,6 +69,7 @@ void StoreWindow::settings() {
         savePreference("language", zh_ ? "zh_CN" : "en");
         build();
     });
+    storageControls();
     body_->addWidget(text(tr("Download location", "下载地区"), "heading"));
     auto* region = new QComboBox;
     region->setObjectName("region");
@@ -80,6 +81,9 @@ void StoreWindow::settings() {
         region_ = static_cast<Region>(n);
         savePreference("region", n);
         updateMirrorSummary();
+        for (auto* button : root_->findChildren<QPushButton*>("apply_recommendation"))
+            if (button->isVisibleTo(root_))
+                button->setEnabled(!probing_ && probeHistory_.recommended && *probeHistory_.recommended != region_);
     });
     body_->addWidget(text(tr("Automatic checks available sources. Your choice applies to the next download.",
                              "自动模式会检查可用来源。更改地区后，从下一次下载生效。"),
@@ -172,107 +176,6 @@ void StoreWindow::detail(const App& app) {
     }
     probeControls(app);
     body_->addStretch();
-}
-void StoreWindow::probeControls(const App& app) {
-    body_->addWidget(text(tr("Check source reachability, latency and download speed for this app using the "
-                             "selected download location.",
-                             "使用所选下载地区，检测此应用来源的连通性、延迟和下载速度。"),
-                          "muted"));
-    auto* result = text(tr("No checks yet.", "尚未检测。"), "muted");
-    result->setObjectName("probe_results");
-    body_->addWidget(result);
-    auto* start =
-        action(tr("Check connection", "检测连接"), "probe", body_, this, [this, app] { probe(app); });
-    start->setProperty("probeAvailable", artifactFor(app, hostArch()) != nullptr);
-    start->setEnabled(!probing_ && start->property("probeAvailable").toBool());
-    auto* stop = action(tr("Stop checking", "停止检测"), "stop_probe", body_, this, [this] {
-        probeWorker_.request_stop();
-        if (auto* l = visibleChild<QLabel>(root_, "probe_results"))
-            l->setText(tr("Stopping…", "正在停止…"));
-    });
-    stop->setEnabled(probing_);
-}
-void StoreWindow::probe(const App& app) {
-    if (probing_)
-        return;
-    if (probeWorker_.joinable())
-        probeWorker_.join();
-    const auto* artifact = artifactFor(app, hostArch());
-    if (!artifact)
-        return;
-    QPointer<QLabel> label = visibleChild<QLabel>(root_, "probe_results");
-    const auto region = region_;
-    const auto location = region == Region::China    ? tr("Mainland China", "中国大陆")
-                          : region == Region::Global ? tr("Global", "全球")
-                                                     : tr("Automatic", "自动选择");
-    const auto context =
-        tr("App: %1 · Region: %2", "应用：%1 · 地区：%2")
-            .arg(s(zh_ && !app.nameZh.empty() ? app.nameZh : app.nameEn) + " (" + s(app.appId) + ")",
-                 location);
-    if (label)
-        label->setText(context + "\n" + tr("Checking your connection…", "正在检测连接…"));
-    if (auto* b = visibleChild<QPushButton>(root_, "probe"))
-        b->setEnabled(false);
-    if (auto* b = visibleChild<QPushButton>(root_, "stop_probe"))
-        b->setEnabled(true);
-    probing_ = true;
-    auto fn = api_.probe;
-    auto alive = alive_;
-    probeWorker_ =
-        std::jthread([this, fn, alive, region, label, context, id = app.appId, a = *artifact](std::stop_token stop) {
-            std::vector<Probe> results;
-            QString failure;
-            try {
-                results = fn(a, region, stop);
-            } catch (const std::exception& e) {
-                failure = QString::fromUtf8(e.what());
-            } catch (...) {
-                failure = "Connection check failed";
-            }
-            if (alive->load())
-                QMetaObject::invokeMethod(
-                    this,
-                    [this, alive, label, context, id, region, results, failure, cancelled = stop.stop_requested()] {
-                        if (!alive->load())
-                            return;
-                        probing_ = false;
-                        if (auto* b = visibleChild<QPushButton>(root_, "probe"))
-                            b->setEnabled(b->property("probeAvailable").toBool());
-                        if (auto* b = visibleChild<QPushButton>(root_, "stop_probe"))
-                            b->setEnabled(false);
-                        if (!cancelled && failure.isEmpty()) {
-                            latestCheck_ = MirrorCheck{id, region, results};
-                            updateMirrorSummary();
-                        }
-                        // A result belongs only to the view that started it, even after
-                        // navigating/rebuilding.
-                        if (!label)
-                            return;
-                        if (cancelled) {
-                            label->setText(context + "\n" + tr("Check stopped.", "检测已停止。"));
-                            return;
-                        }
-                        if (!failure.isEmpty()) {
-                            label->setText(context + "\n" +
-                                           tr("Could not check sources. Please try again.",
-                                              "暂时无法检测来源，请重试。"));
-                            label->setToolTip(failure);
-                            return;
-                        }
-                        QStringList lines{context};
-                        for (const auto& p : results)
-                            lines << s(p.url) + "  ·  " +
-                                         (p.reachable ? tr("Available · %1 ms · %2 MB/s",
-                                                           "可连接 · %1 毫秒 · %2 MB/秒")
-                                                            .arg(p.milliseconds)
-                                                            .arg(p.bytesPerSecond / 1000000., 0, 'f', 1)
-                                                      : tr("Unavailable", "暂不可用"));
-                        if (results.empty())
-                            lines << tr("No sources available for this location.", "此地区暂无可用来源。");
-                        label->setText(lines.join("\n"));
-                    },
-                    Qt::QueuedConnection);
-        });
 }
 void StoreWindow::install(const App& app) {
     if (!canChange(app.appId))

@@ -262,7 +262,8 @@ void geometry(QWidget& w, bool widths = true) {
             for (int j = i + 1; j < kids.size(); ++j)
                 if (kids[i]->isVisibleTo(&w) && kids[j]->isVisibleTo(&w))
                     require(!kids[i]->geometry().intersects(kids[j]->geometry()),
-                            "Overlapping rows or controls in " + parent->objectName().toStdString());
+                            "Overlapping rows or controls: " + geometryDescription(*kids[i]) + " and " +
+                                geometryDescription(*kids[j]) + " parent=" + geometryDescription(*parent));
     }
     if (auto* categories = w.findChild<QWidget*>("categories"); categories && categories->isVisibleTo(&w)) {
         auto pills = categories->findChildren<QPushButton*>();
@@ -317,8 +318,11 @@ void categoryReflow(bool zh, Appearance theme) {
 #include "ui_batch_rollback.h"
 #include "ui_diagnostics.h"
 #include "ui_diagnostics_scale.h"
+#include "ui_storage_mirrors.h"
 int main(int argc, char** argv) {
     try {
+        if (argc == 5 && QByteArray(argv[1]) == "--storage-mirror-dpr")
+            return storageMirrorDisplayMain(argc, argv);
         if (argc == 5 && QByteArray(argv[1]) == "--diagnostics-dpr")
             return diagnosticsDisplayMain(argc, argv);
         auto tests = qEnvironmentVariable("MYGIT_TESTS_DIR");
@@ -339,6 +343,10 @@ int main(int argc, char** argv) {
         auto evidence = qEnvironmentVariable("MYGIT_EVIDENCE_DIR") + "/screenshots/ui-review";
         require(!qEnvironmentVariable("MYGIT_EVIDENCE_DIR").isEmpty(), "MYGIT_EVIDENCE_DIR required");
         QDir().mkpath(evidence);
+        if (argc == 2 && QByteArray(argv[1]) == "--settings-matrix") {
+            storageMirrorDisplayProcesses(tests, qEnvironmentVariable("MYGIT_EVIDENCE_DIR") + "/screenshots");
+            return 0;
+        }
         diagnosticsDisplayProcesses(tests, evidence);
         QFont base = app.font();
         if (base.pointSizeF() <= 0)
@@ -638,22 +646,13 @@ int main(int argc, char** argv) {
                         },
                         "Direct Settings probe not displayed");
                     const auto result = w.findChild<QLabel*>("probe_results")->text();
-                    require(result.contains(
-                                QString::fromStdString(m->catalog.apps[3].artifacts[0].global.front())) &&
-                                result.contains("https://cn.example.test/recipes/gimp.nix"),
-                            "Full actual probe URLs missing");
-                    require(result.contains(zh ? "可连接 · 42 毫秒 · 2.0 MB/秒"
-                                               : "Available · 42 ms · 2.0 MB/s") &&
-                                result.contains(zh ? "暂不可用" : "Unavailable"),
-                            "Reachability, latency or speed missing");
-                    require(result.contains(zh ? "地区：" : "Region:") &&
-                                result.contains(expected == Region::China
-                                                    ? (zh ? "中国大陆" : "Mainland China")
-                                                    : (zh ? "全球" : "Global")),
-                            "Result lost actual Region");
+                    require(result.contains(zh ? "最低延迟 42 毫秒" : "Best latency 42 ms") &&
+                                result.contains(zh ? "最快下载 2.00 MB/秒" : "Best download 2.00 MB/s") &&
+                                result.contains(zh ? "暂无可连接来源" : "No reachable sources"),
+                            "Per-region reachability, latency or throughput missing");
                     {
                         std::lock_guard l(m->mutex);
-                        require(m->probes == count && m->probeRegion == expected,
+                        require(m->probes == count && m->probeRegion == Region::Auto,
                                 "Settings did not pass selected Region");
                         require(m->probedArtifact.arch == hostArch() &&
                                     m->probedArtifact.cn == m->catalog.apps[3].artifacts[0].cn &&

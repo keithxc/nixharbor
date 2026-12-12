@@ -29,7 +29,9 @@ struct Services {
     std::filesystem::path preferencesFile;
     std::function<std::map<std::string, std::string>()> previousVersions;
     std::function<void(const std::string&, const std::string& expectedVersion)> restorePrevious;
-    std::function<std::string(const Catalog&, const std::optional<MirrorCheck>&)> diagnostics;
+    std::function<std::string(const Catalog&, const std::optional<MirrorCheck>&, const ProbeHistory&)> diagnostics;
+    std::function<StorageUsage()> storageUsage;
+    std::function<CleanupResult()> clearDownloadCache, removePreviousBackups;
 };
 Services productionServices();
 class StoreWindow : public QMainWindow {
@@ -56,7 +58,15 @@ class StoreWindow : public QMainWindow {
     void confirmRestore(const App&);
     void remove(const std::string&, bool clearSettings = false);
     void probeControls(const App&);
-    void probe(const App&);
+    void probe(const App&, bool recommend = false);
+    void applyRecommendation();
+    void persistProbeHistory();
+    void storageControls();
+    void refreshStorage();
+    void updateStorage();
+    void cleanStorage(bool backups);
+    QString recommendationSummary() const;
+    QString measuredResults() const;
     QString mirrorSummary() const;
     void updateMirrorSummary();
     void exportDiagnostics();
@@ -84,6 +94,11 @@ class StoreWindow : public QMainWindow {
     QPointer<QWidget> diagnosticsDialog_;
     std::optional<MirrorCheck> latestCheck_;
     bool diagnosticsSaving_{};
+    ProbeHistory probeHistory_;
+    std::optional<StorageUsage> storage_;
+    bool storageLoading_{}, storageCleaning_{}, regionalResults_{};
+    QString storageNotice_, probeResults_;
+    QPointer<QWidget> storageDialog_, recommendationDialog_;
     struct Worker {
         std::shared_ptr<std::atomic_bool> finished;
         std::jthread thread;

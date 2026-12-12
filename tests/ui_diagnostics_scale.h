@@ -44,7 +44,7 @@ int diagnosticsDisplayMain(int& argc, char** argv) {
             }
             auto api = services(model());
             api.preferencesFile = preferences.toStdString();
-            api.diagnostics = [](const Catalog&, const std::optional<MirrorCheck>&) { return "{}\n"; };
+            api.diagnostics = [](const Catalog&, const std::optional<MirrorCheck>&, const ProbeHistory&) { return "{}\n"; };
             StoreWindow w(api);
             w.resize(640, 760);
             w.show();

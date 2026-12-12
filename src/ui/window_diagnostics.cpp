@@ -110,9 +110,10 @@ void StoreWindow::saveDiagnostics(const QString& destination) {
     auto catalog = catalogValid_ && !loading_ ? catalog_ : Catalog{};
     auto check = latestCheck_;
     auto fn = api_.diagnostics;
+    const auto history = probeHistory_;
     run(
-        [fn = std::move(fn), catalog = std::move(catalog), check = std::move(check), destination] {
-            const auto json = fn(catalog, check);
+        [fn = std::move(fn), history, catalog = std::move(catalog), check = std::move(check), destination] {
+            const auto json = fn(catalog, check, history);
             QSaveFile file(destination);
             file.setDirectWriteFallback(false);
             if (!file.open(QIODevice::WriteOnly) ||

@@ -57,14 +57,23 @@ void diagnosticsInViewport(StoreWindow& w, QWidget* control) {
         if ((area = qobject_cast<QScrollArea*>(parent)))
             break;
     require(area && area->widget(), "Diagnostics is outside the Settings scroll area");
-    area->ensureWidgetVisible(control, 0, 12);
     QPointer<QWidget> guardedControl(control);
     QPointer<QScrollArea> guardedArea(area);
-    settle(40);
+    QElapsedTimer elapsed;
+    elapsed.start();
+    bool contained = false;
+    do {
+        require(guardedControl && guardedArea && area->widget(),
+                "Diagnostics Settings rebuilt while checking the scrolled viewport");
+        area->ensureWidgetVisible(control, 0, 12);
+        settle(20);
+        contained = guardedControl && guardedArea && area->viewport()->rect().contains(
+            QRect(control->mapTo(area->viewport(), QPoint()), control->size()));
+    } while (!contained && elapsed.elapsed() < 1500);
     require(guardedControl && guardedArea && area->widget(),
-            "Diagnostics Settings rebuilt while checking the scrolled viewport");
-    require(area->viewport()->rect().contains(QRect(control->mapTo(area->viewport(), QPoint()), control->size())),
-            "Diagnostics control is clipped in the actual scrolled viewport");
+            "Diagnostics Settings rebuilt while settling its scrolled viewport");
+    require(contained, "Diagnostics control is clipped in the actual scrolled viewport: " +
+                        geometryDescription(*control) + " viewport=" + geometryDescription(*area->viewport()));
     require(area->widget()->width() <= area->viewport()->width(), "Diagnostics causes horizontal overflow");
 }
 QFileDialog* diagnosticsChooser(StoreWindow& w, const QString& destination, bool zh) {
@@ -272,7 +281,7 @@ void diagnosticsMatrix(bool zh, const QString& preferences, const QString& scree
             return std::vector<Probe>{{a.global.front(), false, 0, 0}};
         return std::vector<Probe>{{a.global.front(), true, 42, 2000000}, {a.cn.front(), false, 0, 0}};
     };
-    api.diagnostics = [state](const Catalog& catalog, const std::optional<MirrorCheck>& check) {
+    api.diagnostics = [state](const Catalog& catalog, const std::optional<MirrorCheck>& check, const ProbeHistory&) {
         ++state->exports;
         state->callbackOnGui = QThread::currentThread() == qApp->thread();
         if (state->throwExport)
@@ -353,7 +362,7 @@ void diagnosticsMatrix(bool zh, const QString& preferences, const QString& scree
     diagnosticsLatest(w, zh);
     verifyLatestExport(existing);
 
-    // Cancellation and exceptions must preserve the last successful check.
+    // Cancellation preserves the completed check; a completed failure records no recommendation.
     state->holdProbe = true;
     click(w, "probe");
     click(w, "stop_probe");
@@ -364,8 +373,10 @@ void diagnosticsMatrix(bool zh, const QString& preferences, const QString& scree
     state->probeMode = 1;
     click(w, "probe");
     until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics failed probe: stop_probe missing or probe did not become idle");
-    diagnosticsLatest(w, zh);
-    verifyLatestExport(path);
+    diagnosticsNoData(w, zh);
+    diagnosticsExport(w, path, zh, true);
+    require(!state->check && !diagnosticsControl<QPushButton>(w, "apply_recommendation")->isEnabled(),
+            "Failed completed probe retained stale measurements or recommendation");
     state->probeMode = 2;
     click(w, "probe");
     until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics empty probe: stop_probe missing or probe did not become idle");

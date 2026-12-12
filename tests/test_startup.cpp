@@ -67,6 +67,16 @@ void checkLanguage(const QString& language, const QString& appearance, const QSt
         const auto* status = window.findChild<QLabel*>("catalog_status");
         return status && status->isVisible() && status->text().contains(QRegularExpression("\\b12 "));
     });
+    awaitUi([&] {
+        const auto* cache = window.findChild<QLabel*>("storage_cache");
+        const auto* clear = window.findChild<QPushButton*>("clear_cache");
+        return cache && clear && clear->isEnabled() && cache->text().contains(language == "en" ? "bytes" : "字节");
+    });
+    const auto* probe = window.findChild<QPushButton*>("probe");
+    require(probe && probe->text() == (language == "en" ? "Test mirrors && recommend" : "一键测速并推荐"),
+            "Production Settings is missing its regional recommendation action");
+    require(window.findChild<QPushButton*>("remove_backups")->isEnabled(),
+            "Production backup cleanup service is not connected");
     window.findChild<QPushButton*>("discover")->click();
     awaitUi([&] { return visibleCard("thunderbird"); });
     auto* discover = window.findChild<QPushButton*>("discover");

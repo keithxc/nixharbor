@@ -118,6 +118,10 @@ StoreWindow::StoreWindow(Services services, QWidget* parent)
     zh_ = prefs.value("language", QLocale::system().language() == QLocale::Chinese ? "zh_CN" : "en")
               .toString() == "zh_CN";
     region_ = static_cast<Region>(std::clamp(prefs.value("region", 0).toInt(), 0, 2));
+    probeHistory_.completedAt = std::max<qlonglong>(0, prefs.value("mirror/completedAt", 0).toLongLong());
+    const int recommendation = prefs.value("mirror/recommended", -1).toInt();
+    if (recommendation == int(Region::China) || recommendation == int(Region::Global))
+        probeHistory_.recommended = static_cast<Region>(recommendation);
     appearance_ = appearanceFromName(prefs.value("appearance", "auto").toString());
     resize(1120, 850);
     setMinimumSize(640, 540);
@@ -252,9 +256,12 @@ void StoreWindow::refresh() {
                         break;
                     }
                 }
+            const bool storageChanged = previous_ != *previous || installed_ != *installed;
             previous_ = *previous;
             installed_ = *installed;
             tasks_ = *tasks;
+            if (storageChanged && storage_)
+                refreshStorage();
             if (changed && (page_ == "discover" || page_ == "myapps"))
                 render();
             else

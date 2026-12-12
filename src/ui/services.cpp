@@ -26,8 +26,11 @@ Services productionServices() {
             {},
             [store] { return store->previousVersions(); },
             [store](const std::string& id, const std::string& version) { store->restorePrevious(id, version); },
-            [store](const Catalog& c, const std::optional<MirrorCheck>& check) {
-                return store->diagnostics(c, check);
-            }};
+            [store](const Catalog& c, const std::optional<MirrorCheck>& check, const ProbeHistory& history) {
+                return store->diagnostics(c, check, history);
+            },
+            [store] { return store->storageUsage(); },
+            [store] { return store->clearDownloadCache(); },
+            [store] { return store->removePreviousBackups(); }};
 }
 } // namespace nh::ui

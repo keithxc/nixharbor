@@ -18,11 +18,22 @@ In **My Apps**, choose **Update All** when several apps have updates. The queue 
 
 在**我的应用**中点击**全部更新**，即可按顺序更新有新版本的应用。某款应用下载失败时，队列会继续处理其余应用。更新成功后可以选择**恢复上一版本**，保留个人文件和设置。
 
-## Export diagnostics · 导出诊断信息
+## Storage and cleanup · 存储与清理
 
-For help with an install or a slow mirror, open **Settings**, select the app and download region, then click **Check connection**. **Export diagnostics** saves a local JSON file you can review and attach to an issue. It includes the verified catalog version and signing-key fingerprint, installed and previous app versions, available disk space, and up to 64 recent transaction outcomes. The last completed connection check supplies the app, region, reachability and latency. The report uses app IDs and structured outcomes and omits usernames, file paths, mirror URLs, credentials and raw error text.
+Open **Settings** to see how much space downloads, current apps and previous versions use. The app sizes use Nix archive bytes for the apps and their dependencies. A dependency shared with a current app counts toward current apps only. The local records show the sizes of the app manifest and its links separately.
 
-遇到安装失败或镜像缓慢时，打开**设置**，选择应用和下载地区，点击**检测连接**。点**导出诊断信息**保存 JSON 文件，检查后即可随问题反馈附上。报告会列出可连接的镜像数量和延迟，尚未检测时会标明缺少测量数据。
+- **Clear download cache** removes saved installers and unfinished downloads that are idle. Downloads and installers in use keep their files. The result shows the exact number of payload bytes removed.
+- **Remove previous-version backups** asks for confirmation before removing restore points. Installed apps keep their launchers, settings and personal files. The result counts the local records and links removed. Nix can reclaim unused dependencies during a later garbage collection.
+
+在**设置**中可以查看下载缓存、当前应用和旧版本备份各自的用量。**清理下载缓存**会跳过使用中的文件。确认**清理旧版本备份**后，这些版本将无法一键恢复，已安装的应用仍可打开，个人设置和文件会保留。
+
+## Mirror recommendation and diagnostics · 镜像推荐与诊断
+
+In **Settings**, select an app and choose **Test mirrors & recommend**. The store samples the signed catalog’s Mainland China and Global sources concurrently. It measures time to the first payload byte and average transfer speed for a sample of up to 64 KiB. A shared source or similar results can leave both regions equally suitable. **Apply recommendation** changes the download location. Replacing a manual choice requires confirmation.
+
+**Export diagnostics** saves a local JSON file you can review and attach to an issue. It contains the verified catalog identity, installed and previous app versions, available disk space, up to 64 recent transaction outcomes and a summary of the last completed connection check. The last probe time and recommended region persist across restarts. The export omits usernames, paths, mirror URLs, credentials and raw error text.
+
+打开**设置**，选择应用，点击**一键测速并推荐**即可比较两个地区的下载源。测速可以中止。选择**采用推荐地区**才会更改下载偏好。点击**导出诊断信息**可保存本地 JSON，查看上次测速时间和推荐地区。
 
 ## Build and test
 
@@ -61,6 +72,8 @@ ctest --test-dir "$MYGIT_WORK_DIR/core.noindex" --output-on-failure
 Settings includes a persistent appearance preference. Automatic follows the system, and Light or Dark selects an explicit theme. The offscreen Qt tests exercise both themes in English and Simplified Chinese.
 
 The native app targets NixOS Linux. macOS supports browsing, interface development and offscreen tests. The Linux install workflow requires Nix with flakes and the new command interface. The tests exercise transfer failures on loopback and install transactions in an isolated user environment.
+
+`test_settings` checks storage, cleanup confirmations and mirror recommendations at 640 and 1120 logical pixels, at 100% and 135% display scale. A separate Linux integration test installs two small fixture apps in a private Nix store, holds a download open during cleanup and launches both apps afterwards. See the [real storage test instructions](tests/real_storage/README.md).
 
 Run the native executable from the build directory:
 
