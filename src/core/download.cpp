@@ -49,6 +49,9 @@ class Lock {
             throw std::runtime_error("Cannot lock download cache");
         try {
             file_detail::validateFd(fd);
+            struct stat st{};
+            if (fstat(fd, &st) || st.st_uid != geteuid() || (st.st_mode & 0022))
+                throw std::runtime_error("Unsafe download lock ownership or permissions");
         } catch (...) {
             ::close(fd);
             fd = -1;
@@ -255,7 +258,7 @@ fs::path fetch(const Artifact& a, Region region, const fs::path& cache, std::sto
             checkSpace(cache, a.size, offset);
             Response r;
             try {
-                r = transfer(url, partial, offset, a.size, false, stop, progress, limits);
+                r = transfer(url, partial, offset, a.size, stop, progress, limits);
             } catch (const std::runtime_error& e) {
                 cancelled(stop);
                 last = e.what();

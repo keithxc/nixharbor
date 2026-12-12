@@ -50,7 +50,7 @@ struct Context {
     std::exception_ptr exception;
     std::uint64_t offset{}, size{}, bytes{};
     long status{};
-    bool probe{}, validRange{}, invalidRange{}, oversized{};
+    bool validRange{}, invalidRange{}, oversized{};
     std::string location;
 };
 size_t header(char* data, size_t s, size_t n, void* userdata) noexcept {
@@ -85,7 +85,7 @@ size_t header(char* data, size_t s, size_t n, void* userdata) noexcept {
                                    number(value.substr(dash + 1, slash - dash - 1), end) &&
                                    number(value.substr(slash + 1), total) && start == c.offset &&
                                    end >= start && end < total &&
-                                   (c.probe || (total == c.size && end == total - 1));
+                                   (total == c.size && end == total - 1);
                 }
             }
         }
@@ -109,25 +109,19 @@ size_t write(char* data, size_t s, size_t n, void* userdata) noexcept {
             c.invalidRange = true;
             return 0;
         }
-        const auto limit = c.probe ? std::uint64_t{65536} : c.size - c.offset;
+        const auto limit = c.size - c.offset;
         if (length > limit - c.bytes) {
-            if (!c.probe)
-                c.oversized = true;
-            // A range-ignoring probe remains bounded and still measures actual received bytes.
-            if (c.probe)
-                c.bytes += limit - c.bytes;
+            c.oversized = true;
             return 0;
         }
-        if (!c.probe) {
-            std::size_t written = 0;
-            while (written < length) {
-                auto count = ::write(c.file, data + written, length - written);
-                if (count < 0 && errno == EINTR)
-                    continue;
-                if (count <= 0)
-                    return 0;
-                written += static_cast<std::size_t>(count);
-            }
+        std::size_t written = 0;
+        while (written < length) {
+            auto count = ::write(c.file, data + written, length - written);
+            if (count < 0 && errno == EINTR)
+                continue;
+            if (count <= 0)
+                return 0;
+            written += static_cast<std::size_t>(count);
         }
         c.bytes += length;
         if (*c.progress)
@@ -142,7 +136,7 @@ int progress(void* userdata, curl_off_t, curl_off_t, curl_off_t, curl_off_t) noe
     return static_cast<Context*>(userdata)->stop.stop_requested() ? 1 : 0;
 }
 Response once(const std::string& url, const std::filesystem::path& path, std::uint64_t offset,
-              std::uint64_t size, bool probe, std::stop_token stop, const Progress& cb,
+              std::uint64_t size, std::stop_token stop, const Progress& cb,
               const Limits& limits) {
     static CurlGlobal global;
     Handle curl(curl_easy_init(), curl_easy_cleanup);
@@ -153,8 +147,7 @@ Response once(const std::string& url, const std::filesystem::path& path, std::ui
     c.progress = &cb;
     c.offset = offset;
     c.size = size;
-    c.probe = probe;
-    if (!probe) {
+    {
         c.file = file_detail::openFile(path, O_WRONLY | O_CREAT);
         file_detail::validateFd(c.file);
         if (offset) {
@@ -180,7 +173,7 @@ Response once(const std::string& url, const std::filesystem::path& path, std::ui
     set(CURLOPT_SSL_VERIFYHOST, 2L);
     set(CURLOPT_NOSIGNAL, 1L);
     set(CURLOPT_CONNECTTIMEOUT_MS, limits.connectMs);
-    set(CURLOPT_TIMEOUT_MS, probe ? limits.probeMs : limits.transferMs);
+    set(CURLOPT_TIMEOUT_MS, limits.transferMs);
     set(CURLOPT_LOW_SPEED_LIMIT, 1L);
     set(CURLOPT_LOW_SPEED_TIME, 10L);
     set(CURLOPT_USERAGENT, "NixHarbor/0.1.0");
@@ -194,15 +187,13 @@ Response once(const std::string& url, const std::filesystem::path& path, std::ui
     set(CURLOPT_XFERINFODATA, &c);
     if (url.starts_with("http://"))
         set(CURLOPT_PROXY, ""); // literal loopback only
-    std::string range = probe ? "0-65535" : std::to_string(offset) + "-";
-    if (probe || offset)
+    std::string range = std::to_string(offset) + "-";
+    if (offset)
         set(CURLOPT_RANGE, range.c_str());
     char errors[CURL_ERROR_SIZE]{};
     set(CURLOPT_ERRORBUFFER, errors);
-    const auto begin = std::chrono::steady_clock::now();
     const auto code = curl_easy_perform(curl.get());
-    const auto elapsed = std::chrono::steady_clock::now() - begin;
-    if (!probe) {
+    {
         const int fd = c.file;
         c.file = -1;
         const int synced = ::fsync(fd);
@@ -214,14 +205,10 @@ Response once(const std::string& url, const std::filesystem::path& path, std::ui
         std::rethrow_exception(c.exception);
     long status = 0;
     curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status);
-    double firstByte = 0;
-    curl_easy_getinfo(curl.get(), CURLINFO_STARTTRANSFER_TIME, &firstByte);
     Response result;
     result.code = code;
     result.status = status;
     result.bytes = c.bytes;
-    result.milliseconds = static_cast<long>(firstByte * 1000);
-    result.speed = c.bytes / std::max(0.000001, std::chrono::duration<double>(elapsed).count());
     result.invalidRange =
         c.invalidRange || (offset && (status == 200 || status == 416)) || (status == 206 && !c.validRange);
     result.oversized = c.oversized;
@@ -244,9 +231,9 @@ bool safeUrl(const std::string& url) {
            (scheme == "http" && (host == "127.0.0.1" || host == "[::1]"));
 }
 Response transfer(const std::string& initial, const std::filesystem::path& path, std::uint64_t offset,
-                  std::uint64_t size, bool probe, std::stop_token stop, const Progress& cb,
+                  std::uint64_t size, std::stop_token stop, const Progress& cb,
                   const Limits& limits) {
-    if (!probe && offset > size)
+    if (offset > size)
         throw std::runtime_error("Invalid download offset");
     std::string url = initial;
     std::string scheme = initial.substr(0, initial.find(':'));
@@ -266,11 +253,11 @@ Response transfer(const std::string& initial, const std::filesystem::path& path,
         const auto elapsed =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin)
                 .count();
-        auto& timeout = probe ? bounded.probeMs : bounded.transferMs;
+        auto& timeout = bounded.transferMs;
         if (elapsed >= timeout)
             throw std::runtime_error("Download timeout");
         timeout -= static_cast<long>(elapsed);
-        auto response = once(url, path, offset, size, probe, stop, cb, bounded);
+        auto response = once(url, path, offset, size, stop, cb, bounded);
         if (response.status < 300 || response.status >= 400 || response.location.empty())
             return response;
         Url target(curl_url(), curl_url_cleanup);
@@ -297,36 +284,4 @@ std::vector<std::string> mirrors(const Artifact& a, Region region) {
     }
     return urls;
 }
-std::vector<Probe> probe(const Artifact& a, Region region, std::stop_token stop, const Limits& limits) {
-    std::vector<Probe> result;
-    for (const auto& url : mirrors(a, region)) {
-        if (stop.stop_requested())
-            throw std::runtime_error("Download cancelled");
-        Probe p;
-        p.url = url;
-        try {
-            auto r = transfer(url, {}, 0, a.size, true, stop, {}, limits);
-            p.reachable = (r.status == 200 || r.status == 206) && !r.invalidRange &&
-                          (r.code == CURLE_OK || (r.code == CURLE_WRITE_ERROR && r.bytes == 65536));
-            p.milliseconds = r.milliseconds;
-            p.bytesPerSecond = p.reachable ? r.speed : 0;
-        } catch (const std::runtime_error&) {
-            if (stop.stop_requested())
-                throw;
-        }
-        result.push_back(std::move(p));
-    }
-    if (region == Region::Auto)
-        std::stable_sort(result.begin(), result.end(), [](const auto& l, const auto& r) {
-            if (l.reachable != r.reachable)
-                return l.reachable;
-            return l.milliseconds < r.milliseconds;
-        });
-    return result;
-}
 } // namespace nh::download_detail
-namespace nh {
-std::vector<Probe> probeMirrors(const Artifact& a, Region region, std::stop_token stop) {
-    return download_detail::probe(a, region, stop, {});
-}
-} // namespace nh

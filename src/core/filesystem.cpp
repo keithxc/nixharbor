@@ -53,6 +53,14 @@ void plainFile(const fs::path& path) {
     if (!S_ISREG(st.st_mode) || st.st_nlink != 1)
         throw std::runtime_error("Unsafe managed file: " + path.string());
 }
+void ownedDirectory(const fs::path& path) {
+    const int fd = openDirectory(path);
+    struct stat st{};
+    const bool valid = !fstat(fd, &st) && st.st_uid == geteuid() && !(st.st_mode & 0022);
+    close(fd);
+    if (!valid)
+        throw std::runtime_error("Managed directory ownership or permissions are unsafe");
+}
 void directories(const fs::path& path) {
     if (!path.is_absolute() || path == path.root_path() || path.lexically_normal() != path ||
         path.string().find('\0') != std::string::npos)

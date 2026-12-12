@@ -71,7 +71,7 @@ void diagnosticsContentTests() {
     check(report(store, {}, mirrors).at("mirrorCheck").at("total") == 16,
           "externally supplied mirror list is unbounded");
     // A path is unavailable after construction; space lookup must return null.
-    fs::remove(f.cache);
+    fs::rename(f.cache, f.root / "unavailable-cache");
     check(report(store).at("disk").at("cacheAvailableBytes").is_null(), "unavailable disk has free space");
     for (const auto& version : {"ABCDEF123456", "AKIAABCDEFGHIJKLMNOP", "1.2.3-privateToken", "1234567890123456"}) {
         auto ledger = manifest(f.state);
@@ -102,6 +102,43 @@ void diagnosticsContentTests() {
               partial.at("transactions") == beforeUnavailable.at("transactions"),
           "unsafe ledger bypassed safeguards or suppressed sanitized history");
     excludes(partial.dump(), {"private-ledger", "private credential contents", f.root.string()});
+}
+void diagnosticsProbeHistoryTests() {
+    Fixture f;
+    Store store(f.state, f.cache);
+    const ProbeHistory empty{};
+    const auto baseline = Json::parse(store.diagnostics({}, std::nullopt, empty));
+    check(baseline.at("mirrorCheck").is_null() &&
+              baseline.at("mirrorHistory") == Json{{"completedAt", nullptr}, {"recommendedRegion", nullptr}},
+          "Missing persisted history invented a completed measurement");
+    for (const auto region : {Region::China, Region::Global}) {
+        const auto value = Json::parse(store.diagnostics({}, std::nullopt, {1797072000, region}));
+        check(value.at("mirrorCheck").is_null() &&
+                  value.at("mirrorHistory") ==
+                      Json{{"completedAt", 1797072000},
+                           {"recommendedRegion", region == Region::China ? "china" : "global"}},
+              "Restart history must export without inventing live measurements");
+    }
+    for (const auto timestamp : {std::int64_t{-1}, std::int64_t{0}, std::int64_t{4102444801},
+                                 std::numeric_limits<std::int64_t>::max()}) {
+        const auto value = Json::parse(store.diagnostics({}, std::nullopt, {timestamp, Region::China}));
+        check(value.at("mirrorHistory") == baseline.at("mirrorHistory"),
+              "Untrusted timestamp or its ungrounded recommendation escaped "
+              "sanitization");
+    }
+    for (const auto region : {Region::Auto, static_cast<Region>(999)}) {
+        const auto value = Json::parse(store.diagnostics({}, std::nullopt, {1797072000, region}));
+        check(value.at("mirrorHistory").at("completedAt") == 1797072000 &&
+                  value.at("mirrorHistory").at("recommendedRegion").is_null(),
+              "Unallowlisted recommendation enum exported");
+    }
+    MirrorCheck mirrors{
+        "vlc", Region::Auto, {{"https://user:password@private.example/secret-token", true, 40, 1000}}};
+    const auto withHistory = Json::parse(store.diagnostics({}, mirrors, {1797072000, Region::Global}));
+    const auto without = Json::parse(store.diagnostics({}, mirrors));
+    check(withHistory.at("mirrorCheck") == without.at("mirrorCheck"),
+          "Persisted summary changed legacy mirrorCheck measurements");
+    excludes(withHistory.dump(), {"password", "private.example", "secret-token", f.root.string()});
 }
 void diagnosticsVerificationTests() {
     Fixture f;
@@ -341,6 +378,7 @@ void diagnosticsCrashAndIoTests() {
 }
 void storeDiagnosticsTests() {
     diagnosticsContentTests();
+    diagnosticsProbeHistoryTests();
     diagnosticsVerificationTests();
     diagnosticsJobHistoryTests();
     diagnosticsCrashAndIoTests();

@@ -8,6 +8,7 @@
 #include <fstream>
 #include <future>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <sys/file.h>
@@ -299,10 +300,12 @@ void cancelledCache(const fs::path& root) {
     std::cout << "mirror cancellation: waiter_ms=" << ms(waitingTime) << " active_ms=" << ms(activeTime)
               << " preserved_bytes=" << prefixSize << " clean_resume=verified\n";
 }
+#include "test_mirror_probe.h"
 } // namespace
 int main() {
     try {
         regionOrder();
+        mirrorProbeTests();
         const auto* tests = std::getenv("MYGIT_TESTS_DIR");
         require(tests && *tests, "MYGIT_TESTS_DIR required");
         const auto root = fs::path(tests) / ("mirror-unit-" + std::to_string(::getpid()) + "-" +

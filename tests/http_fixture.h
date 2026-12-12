@@ -30,7 +30,7 @@ class HttpFixture {
         std::chrono::steady_clock::time_point received;
     };
     using Handler = std::function<HttpReply(const std::string&)>;
-    explicit HttpFixture(Handler);
+    explicit HttpFixture(Handler, bool concurrent = false);
     ~HttpFixture();
     HttpFixture(const HttpFixture&) = delete;
     HttpFixture& operator=(const HttpFixture&) = delete;
@@ -40,11 +40,14 @@ class HttpFixture {
 
   private:
     void serve();
+    void respond(int client);
     int socket_{-1};
     unsigned short port_{};
     Handler handler_;
     std::atomic<bool> stopping_{false};
     std::thread thread_;
+    bool concurrent_{};
+    std::vector<std::thread> clients_;
     mutable std::mutex mutex_;
     std::vector<Request> requests_;
 };

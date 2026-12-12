@@ -92,6 +92,19 @@ Json mirrorSummary(const std::optional<MirrorCheck>& check) {
                                {"max", measured ? Json(maximum) : Json(nullptr)},
                                {"mean", measured ? Json(sum / measured) : Json(nullptr)}}}};
 }
+Json mirrorHistory(const ProbeHistory& history) {
+    Json recommended = nullptr;
+    if (history.recommended == Region::China)
+        recommended = "china";
+    else if (history.recommended == Region::Global)
+        recommended = "global";
+    const Json completed = history.completedAt > 0 && history.completedAt <= 4102444800LL
+        ? Json(history.completedAt) : Json(nullptr);
+    // Preferences data can export only a bounded timestamp and two enum values.
+    if (completed.is_null())
+        recommended = nullptr;
+    return Json{{"completedAt", completed}, {"recommendedRegion", recommended}};
+}
 } // namespace
 Json safeVersion(const Json& value) {
     if (!value.is_string())
@@ -149,7 +162,8 @@ void recordFailure(const fs::path& state, const std::string& id, const std::stri
 } // namespace nh::store_detail
 
 namespace nh {
-std::string Store::diagnostics(const Catalog& catalog, const std::optional<MirrorCheck>& mirrors) const {
+std::string Store::diagnostics(const Catalog& catalog, const std::optional<MirrorCheck>& mirrors,
+                               const ProbeHistory& history) const {
     using namespace store_detail;
     try {
         Lock guard(impl->state / "store.lock");
@@ -177,6 +191,7 @@ std::string Store::diagnostics(const Catalog& catalog, const std::optional<Mirro
                     {"disk", {{"dataAvailableBytes", availableBytes(impl->state)},
                               {"cacheAvailableBytes", availableBytes(impl->cache)}}},
                     {"mirrorCheck", mirrorSummary(mirrors)},
+                    {"mirrorHistory", mirrorHistory(history)},
                     {"transactions", recentEvents(impl->state)}}.dump(2);
     } catch (...) {
         // Even filesystem exceptions can embed private paths. Expose one fixed error.

@@ -37,7 +37,7 @@ Json parseState(const std::string&);
 void syncDir(const fs::path&);
 struct Lock {
     int fd{-1};
-    Lock(const fs::path&, std::stop_token = {}, bool wait = true);
+    Lock(const fs::path&, std::stop_token = {}, bool wait = true, bool shared = false);
     ~Lock();
     Lock(const Lock&) = delete;
 };
@@ -69,6 +69,7 @@ struct Store::Impl {
     };
     store_detail::fs::path state, cache, menu;
     store_detail::Hooks seam;
+    bool stateCleanupAllowed{}, cacheCleanupAllowed{};
     mutable std::mutex mutex;
     std::mutex apiMutex;
     std::map<std::string, std::shared_ptr<Job>> jobs;

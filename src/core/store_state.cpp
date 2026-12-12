@@ -77,7 +77,7 @@ void atomicWrite(const fs::path& path, const std::string& bytes, const std::func
 std::string read(const fs::path& path) {
     return file_detail::read(path, 1024 * 1024);
 }
-Lock::Lock(const fs::path& path, std::stop_token stop, bool wait) {
+Lock::Lock(const fs::path& path, std::stop_token stop, bool wait, bool shared) {
     if (stop.stop_requested())
         throw std::runtime_error("Cancelled");
     fd = file_detail::openFile(path, O_CREAT | O_RDWR);
@@ -85,12 +85,15 @@ Lock::Lock(const fs::path& path, std::stop_token stop, bool wait) {
         throw std::runtime_error("Cannot open store lock: " + path.string() + ": " + std::to_string(errno));
     try {
         file_detail::validateFd(fd);
+        struct stat st{};
+        if (fstat(fd, &st) || st.st_uid != geteuid() || (st.st_mode & 0022))
+            throw std::runtime_error("Unsafe store lock ownership or permissions");
     } catch (...) {
         close(fd);
         fd = -1;
         throw;
     }
-    while (flock(fd, LOCK_EX | LOCK_NB)) {
+    while (flock(fd, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB)) {
         if ((errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) || stop.stop_requested()) {
             close(fd);
             fd = -1;

@@ -6,7 +6,8 @@
 #include <optional>
 
 namespace nh::download_detail {
-// Fixed, bounded per-attempt limits; internal options permit deterministic local tests.
+// Download limits are per attempt; probeMs bounds the entire concurrent check.
+// Internal options permit deterministic local tests.
 struct Limits {
     long connectMs{5000};
     long transferMs{120000};
@@ -22,14 +23,13 @@ std::string digestFile(const std::filesystem::path&, std::stop_token = {});
 bool safeUrl(const std::string&);
 struct Response {
     CURLcode code{CURLE_OK};
-    long status{}, milliseconds{};
+    long status{};
     std::uint64_t bytes{};
-    double speed{};
     bool invalidRange{}, oversized{};
     std::string location, error;
 };
 Response transfer(const std::string&, const std::filesystem::path&, std::uint64_t offset, std::uint64_t size,
-                  bool probe, std::stop_token, const Progress&, const Limits&);
+                  std::stop_token, const Progress&, const Limits&);
 std::vector<std::string> mirrors(const Artifact&, Region);
 std::vector<Probe> probe(const Artifact&, Region, std::stop_token, const Limits&);
 std::filesystem::path fetch(const Artifact&, Region, const std::filesystem::path&, std::stop_token, Progress,

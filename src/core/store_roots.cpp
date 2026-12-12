@@ -1,4 +1,6 @@
 #include "store_internal.h"
+#include "storage_internal.h"
+#include <fcntl.h>
 #include <set>
 
 namespace nh::store_detail {
@@ -25,6 +27,7 @@ void pruneRoots(const fs::path& state, const Json& current, const std::string& l
     }
     // The caller owns store.lock. Never block on app locks in this order: a
     // live builder holds app.lock and may itself be waiting for store.lock.
+    storage_detail::Directory rootsDirectory(state / "roots");
     bool removed = false;
     for (const auto& [id, paths] : candidates) {
         std::unique_ptr<Lock> appLock;
@@ -36,7 +39,11 @@ void pruneRoots(const fs::path& state, const Json& current, const std::string& l
         for (const auto& path : paths) {
             if (fs::is_symlink(fs::symlink_status(path))) {
                 // Unlink the root only, never traverse its Nix output.
-                removed = fs::remove(path) || removed;
+                storage_detail::rootBytes(rootsDirectory, path);
+                storage_detail::Entry entry{path.filename().string(), {}};
+                if (fstatat(rootsDirectory.fd, entry.name.c_str(), &entry.stat, AT_SYMLINK_NOFOLLOW))
+                    throw std::runtime_error("Cannot inspect orphan root");
+                removed = storage_detail::unlinkEntry(rootsDirectory, entry) || removed;
             }
         }
     }

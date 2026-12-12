@@ -1,4 +1,5 @@
 #include "store_internal.h"
+#include "filesystem_internal.h"
 #include <fstream>
 #include <unistd.h>
 namespace nh {
@@ -12,11 +13,17 @@ static bool usable(const std::string& id, const Json& entry) {
 }
 Store::Impl::Impl(fs::path s, fs::path c)
     : state(resolveDir(s)), cache(resolveDir(c)), menu(menuDir()), seam(hooks()) {
+    stateCleanupAllowed = !fs::is_symlink(fs::symlink_status(s.filename().empty() ? s.parent_path() : s));
+    cacheCleanupAllowed = !fs::is_symlink(fs::symlink_status(c.filename().empty() ? c.parent_path() : c));
     safeDir(state);
     safeDir(cache);
+    file_detail::ownedDirectory(state);
+    file_detail::ownedDirectory(cache);
     safeDir(menu);
     safeDir(state / "roots");
     safeDir(state / "locks");
+    file_detail::ownedDirectory(state / "roots");
+    file_detail::ownedDirectory(state / "locks");
     Lock guard(state / "store.lock");
     recover(state, menu);
     pruneRoots(state, manifest(state));
@@ -87,6 +94,10 @@ void Store::Impl::work(App app, Region region, std::shared_ptr<Job> job) {
         }
         if (stop.stop_requested())
             throw std::runtime_error("Cancelled");
+        if (a.sha256.size() != 64 || a.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::runtime_error("Invalid payload digest");
+        // Shared payload lease survives transfer verification and the Nix consumer.
+        Lock payloadLease(cache / (a.sha256 + ".use.lock"), stop, true, true);
         auto file = seam.fetch(a, region, cache, stop, [this, job](uint64_t done, uint64_t total) {
             std::lock_guard guard(mutex);
             job->task.done = done;

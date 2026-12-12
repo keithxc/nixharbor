@@ -143,6 +143,8 @@ struct Fixture {
     }
 };
 #include "test_store_history.h"
+#include "test_store_storage_closure.h"
+#include "test_store_storage.h"
 #include "test_store_diagnostics.h"
 } // namespace
 int main() {
@@ -401,6 +403,7 @@ int main() {
         }
 #endif
         storeHistoryTests();
+        storeStorageTests();
         storeDiagnosticsTests();
         std::cout << "Store tests passed; mock executor only; " << f.root << '\n';
         return 0;
