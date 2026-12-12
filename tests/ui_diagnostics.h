@@ -4,12 +4,31 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QPointer>
 #include <QScrollBar>
 #include <QTemporaryDir>
 #include <condition_variable>
 #include <atomic>
 #include <chrono>
 namespace {
+bool diagnosticsStatusContains(StoreWindow& w, const QString& text) {
+    const auto* status = shown<QLabel>(w, "catalog_status");
+    return status && status->text().contains(text);
+}
+bool diagnosticsProbeIdle(StoreWindow& w) {
+    const auto* stop = shown<QPushButton>(w, "stop_probe");
+    return stop && !stop->isEnabled();
+}
+template <typename T>
+T* diagnosticsControl(StoreWindow& w, const char* name) {
+    T* control = nullptr;
+    const std::string message = std::string("Diagnostics control did not become available: ") + name;
+    until([&] {
+        control = shown<T>(w, name);
+        return control != nullptr;
+    }, message.c_str());
+    return control;
+}
 struct DiagnosticsState {
     Catalog catalog;
     std::optional<MirrorCheck> check;
@@ -39,14 +58,19 @@ void diagnosticsInViewport(StoreWindow& w, QWidget* control) {
             break;
     require(area && area->widget(), "Diagnostics is outside the Settings scroll area");
     area->ensureWidgetVisible(control, 0, 12);
+    QPointer<QWidget> guardedControl(control);
+    QPointer<QScrollArea> guardedArea(area);
     settle(40);
+    require(guardedControl && guardedArea && area->widget(),
+            "Diagnostics Settings rebuilt while checking the scrolled viewport");
     require(area->viewport()->rect().contains(QRect(control->mapTo(area->viewport(), QPoint()), control->size())),
             "Diagnostics control is clipped in the actual scrolled viewport");
     require(area->widget()->width() <= area->viewport()->width(), "Diagnostics causes horizontal overflow");
 }
 QFileDialog* diagnosticsChooser(StoreWindow& w, const QString& destination, bool zh) {
-    auto* action = shown<QPushButton>(w, "export_diagnostics");
+    auto* action = diagnosticsControl<QPushButton>(w, "export_diagnostics");
     diagnosticsInViewport(w, action);
+    action = diagnosticsControl<QPushButton>(w, "export_diagnostics");
     action->click();
     settle(30);
     auto* dialog = shown<QFileDialog>(w, "diagnostics_destination");
@@ -75,14 +99,14 @@ void diagnosticsAccept(QFileDialog* dialog) {
     settle(30);
 }
 void diagnosticsResult(StoreWindow& w, bool success, bool zh) {
-    until([&] { return shown<QMessageBox>(w, "diagnostics_result"); }, "Diagnostics result UX missing");
-    auto* result = shown<QMessageBox>(w, "diagnostics_result");
+    auto* result = diagnosticsControl<QMessageBox>(w, "diagnostics_result");
     require(result->text() ==
                 (success ? (zh ? "诊断信息已保存。" : "Diagnostics saved.")
                          : (zh ? "无法保存诊断信息。请选择可写的本地文件后重试。"
                                : "Could not save diagnostics. Choose a writable local file and try again.")),
             "Diagnostics result text is not localized");
     require(result->detailedText().isEmpty() && result->informativeText().isEmpty() &&
+                result->button(QMessageBox::Ok) &&
                 result->button(QMessageBox::Ok)->text() == (zh ? "确定" : "OK"),
             "Diagnostics result exposes technical details or an unlocalized button");
     for (auto* widget : result->findChildren<QWidget*>())
@@ -97,7 +121,8 @@ void diagnosticsReplace(StoreWindow& w, bool accept, bool zh) {
     require(box && box->defaultButton() == box->button(QMessageBox::Cancel) &&
                 box->escapeButton() == box->button(QMessageBox::Cancel),
             "Replacing diagnostics lacks explicit consent with a safe default");
-    require(box->text() == (zh ? "要用诊断信息替换所选文件吗？" : "Replace the selected file with diagnostics?") &&
+    require(box->button(QMessageBox::Save) && box->button(QMessageBox::Cancel) &&
+                box->text() == (zh ? "要用诊断信息替换所选文件吗？" : "Replace the selected file with diagnostics?") &&
                 box->button(QMessageBox::Save)->text() == (zh ? "替换" : "Replace") &&
                 box->button(QMessageBox::Cancel)->text() == (zh ? "取消" : "Cancel"),
             "Replacement consent is not localized");
@@ -129,7 +154,7 @@ void diagnosticsViewport(StoreWindow& w) {
     diagnosticsInViewport(w, shown<QPushButton>(w, "export_diagnostics"));
     auto* summary = shown<QLabel>(w, "mirror_summary");
     auto* area = w.findChild<QScrollArea*>();
-    require(area->verticalScrollBar()->value() > 0 &&
+    require(summary && area && area->verticalScrollBar()->value() > 0 &&
                 area->viewport()->rect().contains(QRect(summary->mapTo(area->viewport(), QPoint()), summary->size())),
             "Mirror summary/export were not tested inside the actual scrolled viewport");
 }
@@ -165,7 +190,7 @@ void diagnosticsResponsive(StoreWindow& w, const std::shared_ptr<DiagnosticsStat
     require(!state->callbackOnGui && !gate->timedOut, "Diagnostics callback blocked the Qt GUI thread");
     quick(w, "discover");
     quick(w, "settings");
-    shown<QComboBox>(w, "language")->setCurrentIndex(zh ? 0 : 1);
+    diagnosticsControl<QComboBox>(w, "language")->setCurrentIndex(zh ? 0 : 1);
     settle(20);
     auto* action = shown<QPushButton>(w, "export_diagnostics");
     require(action && !action->isEnabled(), "Pending export became available after rebuilding Settings");
@@ -174,20 +199,21 @@ void diagnosticsResponsive(StoreWindow& w, const std::shared_ptr<DiagnosticsStat
             "Pending export opened a duplicate chooser or serializer");
     // Change both source values while the callback is stalled. It must still receive
     // the verified edition 8 / VLC China snapshots taken when Save was accepted.
-    shown<QComboBox>(w, "probe_app")->setCurrentIndex(shown<QComboBox>(w, "probe_app")->findData("gimp"));
+    auto* probeApp = diagnosticsControl<QComboBox>(w, "probe_app");
+    probeApp->setCurrentIndex(probeApp->findData("gimp"));
     settle(20);
-    shown<QComboBox>(w, "region")->setCurrentIndex(2);
+    diagnosticsControl<QComboBox>(w, "region")->setCurrentIndex(2);
     state->probeMode = 0;
     quick(w, "probe");
-    until([&] { return !shown<QPushButton>(w, "stop_probe")->isEnabled(); }, "Probe stalled during diagnostics");
+    until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics responsive export: stop_probe missing or probe did not become idle");
     diagnosticsLatest(w, !zh);
     {
         std::lock_guard lock(m->mutex);
         m->catalog.version = 9;
     }
     quick(w, "reload_catalog");
-    until([&] { return shown<QLabel>(w, "catalog_status")->text().contains("9"); },
-          "Catalog reload stalled during diagnostics");
+    until([&] { return diagnosticsStatusContains(w, "9"); },
+          "Diagnostics responsive export: catalog_status missing or verified catalog 9 did not appear");
     auto tick = std::make_shared<std::atomic_bool>(false);
     QTimer::singleShot(0, &w, [gate, tick] { *tick = true; gate->release(); });
     until([&] { return tick->load(); }, "Qt event loop did not release diagnostics");
@@ -195,10 +221,10 @@ void diagnosticsResponsive(StoreWindow& w, const std::shared_ptr<DiagnosticsStat
     require(!gate->timedOut && state->exports == exports + 1 && state->catalog.version == 8 &&
                 state->check && state->check->appId == "vlc" && state->check->region == Region::China &&
                 state->check->results.size() == 1 && !state->check->results[0].reachable &&
-                diagnosticsBytes(path) == state->bytes && shown<QPushButton>(w, "export_diagnostics")->isEnabled(),
+                diagnosticsBytes(path) == state->bytes && diagnosticsControl<QPushButton>(w, "export_diagnostics")->isEnabled(),
             "Pending export lost its value snapshots, bytes or completion state");
     state->beforeWrite = {};
-    shown<QComboBox>(w, "language")->setCurrentIndex(zh ? 1 : 0);
+    diagnosticsControl<QComboBox>(w, "language")->setCurrentIndex(zh ? 1 : 0);
     settle(20);
     diagnosticsLatest(w, zh);
 }
@@ -266,10 +292,10 @@ void diagnosticsMatrix(bool zh, const QString& preferences, const QString& scree
     w.show();
     until([&] { return shown<QPushButton>(w, "install_alacritty"); }, "Diagnostics catalog not ready");
     click(w, "settings");
-    require(shown<QPushButton>(w, "export_diagnostics")->text() ==
+    require(diagnosticsControl<QPushButton>(w, "export_diagnostics")->text() ==
                 (zh ? "导出诊断信息" : "Export diagnostics"), "Export button text differs from the specification");
     diagnosticsNoData(w, zh);
-    require(shown<QLabel>(w, "catalog_status")->text().contains(zh ? "已验证目录" : "Verified collection"),
+    require(diagnosticsStatusContains(w, zh ? "已验证目录" : "Verified collection"),
             "Diagnostics Settings omits the verified catalog summary");
     if (edges) {
         auto* chooser = diagnosticsChooser(w, existing, zh);
@@ -285,24 +311,25 @@ void diagnosticsMatrix(bool zh, const QString& preferences, const QString& scree
                     diagnosticsBytes(path) == state->bytes, "Export did not write the callback's exact UTF-8 bytes");
     }
 
-    shown<QComboBox>(w, "probe_app")->setCurrentIndex(shown<QComboBox>(w, "probe_app")->findData("gimp"));
+    auto* probeApp = diagnosticsControl<QComboBox>(w, "probe_app");
+    probeApp->setCurrentIndex(probeApp->findData("gimp"));
     settle(30);
-    shown<QComboBox>(w, "region")->setCurrentIndex(2);
+    diagnosticsControl<QComboBox>(w, "region")->setCurrentIndex(2);
     click(w, "probe");
     click(w, "discover");
     click(w, "settings");
-    shown<QComboBox>(w, "region")->setCurrentIndex(1);
+    diagnosticsControl<QComboBox>(w, "region")->setCurrentIndex(1);
     diagnosticsNoData(w, zh);
-    require(shown<QPushButton>(w, "stop_probe")->isEnabled() &&
-                !shown<QPushButton>(w, "probe")->isEnabled(), "Navigated view lost pending probe state");
+    require(diagnosticsControl<QPushButton>(w, "stop_probe")->isEnabled() &&
+                !diagnosticsControl<QPushButton>(w, "probe")->isEnabled(), "Navigated view lost pending probe state");
     state->holdProbe = false;
-    until([&] { return !shown<QPushButton>(w, "stop_probe")->isEnabled(); }, "Navigated probe did not finish");
+    until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics navigation: stop_probe missing or probe did not become idle");
     diagnosticsLatest(w, zh); // New view, China selected; actual check completed for Global.
-    require(shown<QPushButton>(w, "probe")->isEnabled(), "Completion did not enable the new view's probe action");
-    shown<QComboBox>(w, "language")->setCurrentIndex(zh ? 0 : 1);
+    require(diagnosticsControl<QPushButton>(w, "probe")->isEnabled(), "Completion did not enable the new view's probe action");
+    diagnosticsControl<QComboBox>(w, "language")->setCurrentIndex(zh ? 0 : 1);
     settle(20);
     diagnosticsLatest(w, !zh);
-    shown<QComboBox>(w, "language")->setCurrentIndex(zh ? 1 : 0);
+    diagnosticsControl<QComboBox>(w, "language")->setCurrentIndex(zh ? 1 : 0);
     settle(20);
     diagnosticsLatest(w, zh);
     diagnosticsViewport(w);
@@ -321,7 +348,7 @@ void diagnosticsMatrix(bool zh, const QString& preferences, const QString& scree
                 "Export differs from the last completed app/region/probes or callback bytes");
     };
     verifyLatestExport(path);
-    shown<QComboBox>(w, "probe_app")->setCurrentIndex(0);
+    diagnosticsControl<QComboBox>(w, "probe_app")->setCurrentIndex(0);
     settle(30);
     diagnosticsLatest(w, zh);
     verifyLatestExport(existing);
@@ -330,25 +357,25 @@ void diagnosticsMatrix(bool zh, const QString& preferences, const QString& scree
     state->holdProbe = true;
     click(w, "probe");
     click(w, "stop_probe");
-    until([&] { return !shown<QPushButton>(w, "stop_probe")->isEnabled(); }, "Cancelled probe stuck");
+    until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics cancelled probe: stop_probe missing or probe did not become idle");
     diagnosticsLatest(w, zh);
     verifyLatestExport(path); // A cancelled refresh must retain all context and bytes.
     state->holdProbe = false;
     state->probeMode = 1;
     click(w, "probe");
-    until([&] { return !shown<QPushButton>(w, "stop_probe")->isEnabled(); }, "Failed probe stuck");
+    until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics failed probe: stop_probe missing or probe did not become idle");
     diagnosticsLatest(w, zh);
     verifyLatestExport(path);
     state->probeMode = 2;
     click(w, "probe");
-    until([&] { return !shown<QPushButton>(w, "stop_probe")->isEnabled(); }, "Empty probe stuck");
-    require(shown<QLabel>(w, "mirror_summary")->text().contains(zh ? "0/0 可连接" : "0/0 reachable") &&
-                shown<QLabel>(w, "mirror_summary")->text().contains(zh ? "暂无数据" : "No data"),
+    until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics empty probe: stop_probe missing or probe did not become idle");
+    require(diagnosticsControl<QLabel>(w, "mirror_summary")->text().contains(zh ? "0/0 可连接" : "0/0 reachable") &&
+                diagnosticsControl<QLabel>(w, "mirror_summary")->text().contains(zh ? "暂无数据" : "No data"),
             "Completed empty check is not distinguished from an unchecked selection");
     state->probeMode = 3;
     click(w, "probe");
-    until([&] { return !shown<QPushButton>(w, "stop_probe")->isEnabled(); }, "Unreachable probe stuck");
-    require(shown<QLabel>(w, "mirror_summary")->text().contains(zh ? "0/1 可连接" : "0/1 reachable"),
+    until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics unreachable probe: stop_probe missing or probe did not become idle");
+    require(diagnosticsControl<QLabel>(w, "mirror_summary")->text().contains(zh ? "0/1 可连接" : "0/1 reachable"),
             "All-unreachable summary count wrong");
     diagnosticsExport(w, path, zh, true);
     require(state->check && state->check->appId == "vlc" && state->check->results.size() == 1 &&
@@ -389,8 +416,8 @@ void diagnosticsMatrix(bool zh, const QString& preferences, const QString& scree
         m->failCatalog = true;
     }
     state->holdCatalog = false;
-    until([&] { return shown<QLabel>(w, "catalog_status")->text().contains(zh ? "暂不可用" : "unavailable"); },
-          "Failed catalog status missing in diagnostics Settings");
+    until([&] { return diagnosticsStatusContains(w, zh ? "暂不可用" : "unavailable"); },
+          "Diagnostics failed reload: catalog_status missing or unavailable status did not appear");
     diagnosticsExport(w, path, zh, true);
     require(state->catalog.version == 0 && state->catalog.apps.empty(), "Failed catalog exported stale verified metadata");
 }

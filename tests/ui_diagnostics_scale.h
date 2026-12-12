@@ -51,13 +51,14 @@ int diagnosticsDisplayMain(int& argc, char** argv) {
             until([&] { return shown<QPushButton>(w, "install_alacritty"); }, "DPR catalog did not load");
             quick(w, "settings");
             diagnosticsNoData(w, zh);
-            shown<QComboBox>(w, "probe_app")->setCurrentIndex(shown<QComboBox>(w, "probe_app")->findData("gimp"));
+            auto* probeApp = diagnosticsControl<QComboBox>(w, "probe_app");
+            probeApp->setCurrentIndex(probeApp->findData("gimp"));
             settle(10);
             quick(w, "probe");
-            until([&] { return !shown<QPushButton>(w, "stop_probe")->isEnabled(); }, "DPR probe did not finish");
-            shown<QComboBox>(w, "probe_app")->setCurrentIndex(0);
+            until([&] { return diagnosticsProbeIdle(w); }, "Diagnostics DPR probe: stop_probe missing or probe did not become idle");
+            diagnosticsControl<QComboBox>(w, "probe_app")->setCurrentIndex(0);
             settle(10);
-            shown<QComboBox>(w, "region")->setCurrentIndex(1);
+            diagnosticsControl<QComboBox>(w, "region")->setCurrentIndex(1);
             diagnosticsLatest(w, zh);
             auto* action = shown<QPushButton>(w, "export_diagnostics");
             require(action && action->isEnabled() && action->text() == (zh ? "导出诊断信息" : "Export diagnostics"),
